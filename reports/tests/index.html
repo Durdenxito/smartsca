@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>SmartSCA · Reportes de pruebas</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.6 system-ui, sans-serif; color: #1c2936; background: #f6f8fb; }
+    body { max-width: 1100px; margin: 36px auto; padding: 0 22px; }
+    h1,h2,h3 { line-height: 1.25; } h2 { margin-top: 0; }
+    section { margin: 24px 0; padding: 24px; border: 1px solid #ccd6df; border-radius: 14px; background: white; }
+    a { color: #075e90; } a:focus-visible { outline: 3px solid #075e90; outline-offset: 3px; }
+    code { overflow-wrap: anywhere; } .table-scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; margin: 18px 0; }
+    th,td { border: 1px solid #cbd5df; padding: 10px; text-align: left; vertical-align: top; }
+    th { background: #eaf1f5; } summary { cursor: pointer; font-weight: 600; }
+    .status { font-weight: 700; } .note { color: #435465; }
+    @media (max-width: 600px) { body { padding: 0 12px; } section { padding: 16px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>SmartSCA · Reportes de pruebas</h1>
+    <p>Evidencia ejecutada, identificada por fecha y versión. Publicación: <time>2026-11-21T02:05:38+00:00</time> (UTC).</p>
+    <p>Este índice es autónomo. Los reportes nativos de CI se descargan desde el artefacto <code>smartsca-test-assessment</code> de cada ejecución; requieren acceso al repositorio de la organización y están sujetos a su retención de 30 días.</p>
+  </header>
+  <main>
+    <section aria-labelledby="latest">
+      <h2 id="latest">Última corrida completa · 20/11/2026</h2>
+      <p class="status">Resultado global: FAIL · aceptación automatizada: 4/5.</p>
+      <p><a href="https://github.com/UPT-FAING-EPIS/si784-2026-ii-si784-2026-ii-proyecto-group-2/actions/runs/44835973607">GitHub Actions #44835973607 y sus artefactos</a>. Fuentes: <code>b3ce9f480660fa479804842c39130346585e0682</code>. La corrida terminó; sustituye la nota anterior «en curso».</p>
+      <div class="table-scroll"><table><thead><tr><th scope="col">Nivel</th><th scope="col">Resultado observado</th><th scope="col">Estado</th></tr></thead><tbody><tr><td>Unitarias</td><td>46/46 aprobadas; 0 fallidas; 0 omitidas</td><td>PASS</td></tr><tr><td>Mutaciones (PIT)</td><td>50/60 eliminadas; 10 supervivientes; 83.33 %</td><td>PASS</td></tr><tr><td>Integración</td><td>61/61 aprobadas; 0 fallidas; 0 omitidas</td><td>PASS</td></tr><tr><td>Sistema</td><td>2/2 aprobadas; 0 fallidas; 0 omitidas</td><td>PASS</td></tr><tr><td>Interfaz (Playwright)</td><td>34/34 aprobadas; 0 fallidas; 0 omitidas</td><td>PASS</td></tr><tr><td>Aceptación automatizada</td><td>4/5 aprobadas; 1 fallidas; 0 omitidas</td><td>FAIL</td></tr></tbody></table></div>
+      <details><summary>Casos de aceptación</summary><div class="table-scroll"><table><thead><tr><th scope="col">Caso de aceptación</th><th scope="col">Archivo</th><th scope="col">Estado</th></tr></thead><tbody><tr><td>@uat CU-ACC-01 registers through the UI, logs in, keeps personal history and clears it at logout</td><td>authentication.spec.ts</td><td>PASS</td></tr><tr><td>@uat CU-PRIV-01 another browser cannot open or export a private analysis even when its identifier is known</td><td>authentication.spec.ts</td><td>PASS</td></tr><tr><td>@uat CU-JAVA-01 imports a real ZIP, confirms its configuration and explores its immutable results</td><td>import.spec.ts</td><td>PASS</td></tr><tr><td>@uat CU-PY-01 imports pinned Python dependencies and preserves inventory, graph, exports and history</td><td>python.spec.ts</td><td>FAIL</td></tr><tr><td>@uat CU-INPUT-01 rejects unsupported Python declarations before publishing an imported project</td><td>python.spec.ts</td><td>PASS</td></tr></tbody></table></div></details>
+      <p>El caso Python <code>CU-PY-01</code> falló. Además, el colector marca <code>CU-JAVA-01</code> como <code>NOT_RUN</code> porque conserva un título anterior; el test Java sí figura aprobado en Playwright. La causa del fallo Python no se diagnostica en este índice.</p>
+      <p>Referencia de sistema: 20 consultas, 5 concurrentes, 30 análisis guardados; p95 161.30 ms frente al límite de 5000 ms; 0 errores. Es una carga local de referencia, no una medición de capacidad en producción.</p>
+    </section>
+    <section aria-labelledby="directed">
+      <h2 id="directed">Verificación dirigida · 20/11/2026</h2>
+      <p>Registro con usuario y contraseña, sesiones, cuenta histórica sin usuario e interfaz compacta. Evidencia local de las fuentes posteriormente publicadas en <code>b3ce9f4</code>; su resultado no sustituye la corrida completa posterior.</p>
+      <div class="table-scroll"><table><thead><tr><th scope="col">Nivel</th><th scope="col">Ejecutadas en esta ronda</th></tr></thead><tbody><tr><td>Unitarias</td><td>2/2 aprobadas</td></tr><tr><td>Integración</td><td>5/5 aprobadas</td></tr><tr><td>Interfaz</td><td>13/13 aprobadas</td></tr><tr><td>Aceptación automatizada</td><td>2/2 aprobadas</td></tr></tbody></table></div>
+      <p>Con evidencia anterior compatible, el informe dirigido consolidó 46 unitarias, 61 integraciones, 34 pruebas de interfaz y 5 aceptaciones. Esas cifras incluyen reutilización y no son ejecuciones nuevas de esta ronda. No se repitieron mutaciones ni sistema en esta verificación dirigida.</p>
+    </section>
+    <section aria-labelledby="baseline">
+      <h2 id="baseline">Corrida completa anterior · 18/11/2026</h2>
+      <p>Resultado histórico: PASS. Fuentes: <code>6cc42e66a0cde0f6ff0eaad3313c9803eac1e97c</code>. <a href="https://github.com/UPT-FAING-EPIS/si784-2026-ii-si784-2026-ii-proyecto-group-2/actions/runs/44414257432">GitHub Actions #44414257432 y sus artefactos</a>.</p>
+      <div class="table-scroll"><table><thead><tr><th scope="col">Nivel</th><th scope="col">Resultado observado</th><th scope="col">Estado</th></tr></thead><tbody><tr><td>Unitarias</td><td>32/32 aprobadas; 0 fallidas; 0 omitidas</td><td>PASS</td></tr><tr><td>Mutaciones (PIT)</td><td>50/60 eliminadas; 10 supervivientes; 83.33 %</td><td>PASS</td></tr><tr><td>Integración</td><td>45/45 aprobadas; 0 fallidas; 0 omitidas</td><td>PASS</td></tr><tr><td>Sistema</td><td>2/2 aprobadas; 0 fallidas; 0 omitidas</td><td>PASS</td></tr><tr><td>Interfaz (Playwright)</td><td>38/38 aprobadas; 0 fallidas; 0 omitidas</td><td>PASS</td></tr><tr><td>Aceptación automatizada</td><td>5/5 aprobadas; 0 fallidas; 0 omitidas</td><td>PASS</td></tr></tbody></table></div>
+      <p>Estos resultados corresponden a esa versión; no acreditan cambios posteriores.</p>
+    </section>
+    <section aria-labelledby="live">
+      <h2 id="live">Comprobaciones funcionales con fuentes activas · 20/11/2026</h2>
+      <p>Importaciones y análisis reales mediante la API de SmartSCA. Son controles funcionales independientes de las suites anteriores.</p>
+      <div class="table-scroll"><table><thead><tr><th scope="col">Proyecto o control</th><th scope="col">Dependencias</th><th scope="col">Hallazgos</th><th scope="col">Consultas OSV disponibles</th><th scope="col">Duración</th></tr></thead><tbody><tr><td>Backend de SmartSCA</td><td>129</td><td>0</td><td>129/129</td><td>42.3 s</td></tr><tr><td>Fixture maven-direct de SmartSCA</td><td>1</td><td>1</td><td>1/1</td><td>21.2 s</td></tr><tr><td>Repositorio externo mbechler/marshalsec</td><td>74</td><td>203</td><td>74/74</td><td>85.7 s</td></tr><tr><td>Control Java: Log4j 2.14.1</td><td>2</td><td>9</td><td>2/2</td><td>27.3 s</td></tr><tr><td>Control Python: Flask 2.2.0</td><td>1</td><td>2</td><td>1/1</td><td>6.1 s</td></tr></tbody></table></div>
+      <p>Repositorio externo: <a href="https://github.com/mbechler/marshalsec/tree/243c5aa878b7385ca91c6c17c31eef6dc39f6a6b">marshalsec, revisión 243c5aa</a>. Sus 203 hallazgos representan pares dependencia/vulnerabilidad: 202 vulnerabilidades correlacionadas. Se recuperaron los 202 detalles OSV; hubo 25 hallazgos críticos, 72 altos, 53 moderados, 10 bajos y 43 sin severidad disponible.</p>
+      <p>SmartSCA se importó desde la revisión pública <code>fb508b8ffd2177441d57a592f4fdff4a82367f14</code>, seleccionando cada POM por separado. El backend consultó los scopes <code>compile</code> y <code>runtime</code>; no equivale al análisis de todos los proyectos del repositorio.</p>
+    </section>
+    <section aria-labelledby="limits">
+      <h2 id="limits">Alcance de la evidencia</h2>
+      <ul>
+        <li>La aceptación humana permanece pendiente.</li>
+        <li>PIT evalúa solo <code>PinnedRequirements</code>, <code>PackageEcosystem</code> y <code>CvssBase</code>; 10 mutantes sobreviven.</li>
+        <li>Cero avisos OSV no garantiza ausencia de vulnerabilidades; los hallazgos tampoco demuestran explotabilidad.</li>
+        <li>Este archivo publica un resumen. No incluye credenciales, sesiones, trazas ni datos privados de usuarios.</li>
+        <li>No se ejecutaron nuevas pruebas al preparar este índice.</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>
