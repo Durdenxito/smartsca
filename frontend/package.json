@@ -7,11 +7,17 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:ui": "playwright test --project=ui",
+    "test:acceptance": "playwright test --project=acceptance",
+    "test:report": "playwright show-report test-results/all/html"
   },
   "dependencies": {
+    "lucide-react": "1.65.0",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "react-is": "19.3.0",
+    "recharts": "3.11.0"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

@@ -1,110 +1,252 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { request, errorMessage, type Catalog } from '../api/client';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, GitBranch, LoaderCircle, ScanLine } from 'lucide-react';
+import { request, errorMessage, type Catalog, type Project } from '../api/client';
 import ProjectImport from '../components/ProjectImport';
+import { DataState } from '../components/Workspace';
 
 export default function NewAnalysisPage() {
-  const [catalog, setCatalog] = useState<Catalog>();
-  const [projectId, setProjectId] = useState('');
-  const [scopes, setScopes] = useState<string[]>([]);
-  const [modules, setModules] = useState(['.']);
-  const [profiles, setProfiles] = useState<string[]>([]);
-  const [context, setContext] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [retry, setRetry] = useState(0);
-
+  const [options, setOptions] = useState<Pick<Catalog, 'defaults' | 'scopes'>>();
+  const [project, setProject] = useState<Project>(),
+    [step, setStep] = useState(1);
+  const [modules, setModules] = useState(['.']),
+    [profiles, setProfiles] = useState<string[]>([]),
+    [scopes, setScopes] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     setError('');
     request<Catalog>('/projects', { signal: controller.signal })
-      .then(value => {
-        setCatalog(value);
-        setProjectId(value.projects[0]?.id ?? '');
-        setScopes(value.defaults.scopes);
+      .then((value) => {
+        if (!controller.signal.aborted) {
+          setOptions({ defaults: value.defaults, scopes: value.scopes });
+          setScopes(value.defaults.scopes);
+        }
       })
-      .catch(error => { if (!controller.signal.aborted) setError(errorMessage(error)); });
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(errorMessage(e));
+      });
     return () => controller.abort();
   }, [retry]);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!catalog || busy) return;
-    if (!scopes.length) { setError('Selecciona al menos un scope.'); return; }
-    if (!modules.length) { setError('Selecciona al menos un módulo.'); return; }
+  function imported(value?: Project) {
+    setProject(value);
+    setModules(['.']);
+    setProfiles([]);
+    setError('');
+    if (value?.ecosystem === 'pypi') setScopes(['runtime']);
+    else if (project?.ecosystem === 'pypi') setScopes(options?.defaults.scopes ?? []);
+    setStep(value ? 2 : 1);
+  }
+  async function submit() {
+    if (!project || !options || !modules.length || !scopes.length || busy) return;
     setBusy(true);
     setError('');
     try {
       const accepted = await request<{ id: string }>('/analyses', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId, configuration: {
-          ...catalog.defaults, modules, profiles, scopes, declaredDeployment: context.trim() || null,
-        } }),
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: project.id,
+          configuration: {
+            ...options.defaults,
+            modules,
+            profiles,
+            scopes,
+            environmentId:
+              project.ecosystem === 'pypi' ? 'python-declared-v1' : options.defaults.environmentId,
+            declaredDeployment: null,
+          },
+        }),
       });
       window.location.hash = `analysis/${accepted.id}`;
-    } catch (error) {
-      setError(errorMessage(error));
-    } finally { setBusy(false); }
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
-
+  const toggle = (values: string[], value: string, checked: boolean) =>
+    checked ? [...values, value] : values.filter((v) => v !== value);
   return (
     <section aria-labelledby="new-analysis-title">
-      <h1 id="new-analysis-title">Nuevo análisis</h1>
-      <p>Selecciona un proyecto del catálogo y guarda su configuración de análisis.</p>
-      {catalog && <ProjectImport onImported={project => {
-        setCatalog(current => current ? { ...current, projects: [...current.projects.filter(value => value.id !== project.id), project] } : current);
-        setProjectId(project.id); setModules(['.']); setProfiles([]); setError('');
-      }} />}
-      {error && <p role="alert" className="error">{error}</p>}
-      {!catalog ? <>
-        {!error && <p role="status">Cargando catálogo…</p>}
-        {error && <button onClick={() => setRetry(value => value + 1)}>Reintentar</button>}
-      </> : catalog.projects.length === 0 ? <p>No hay proyectos disponibles en el catálogo.</p> : (
-        <form onSubmit={submit}>
-          <fieldset disabled={busy}>
-            <legend>Proyecto y configuración</legend>
-            <label htmlFor="project">Proyecto Maven</label>
-            <select id="project" value={projectId} onChange={event => {
-              setProjectId(event.target.value); setModules(['.']); setProfiles([]);
-            }} required>
-              {catalog.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-            </select>
+      <div className="page-heading">
+        <div>
+          <h1 id="new-analysis-title">Analizar un proyecto</h1>
+        </div>
+        <ScanLine />
+      </div>
+      <ol className="import-steps" aria-label="Pasos del análisis">
+        {['Origen y manifiesto', 'Configuración', 'Confirmación'].map((name, i) => (
+          <li key={name} aria-current={step === i + 1 ? 'step' : undefined}>
+            <span>{step > i + 1 ? <Check /> : i + 1}</span>
+            {name}
+          </li>
+        ))}
+      </ol>
+      <DataState error={error} retry={() => setRetry((v) => v + 1)} loading={!options} />
+      {options && (
+        <div className="import-layout">
+          <div className="panel import-main">
+            <div hidden={step !== 1}>
+              <ProjectImport disabled={busy} onProjectChange={imported} />
+            </div>
+            {step === 2 && project && (
+              <>
+                <h2>Selecciona el contexto</h2>
+                <p role="status" className="import-notice">
+                  Proyecto importado: {project.name}
+                </p>
+                <form
+                  className="configuration-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (modules.length && scopes.length) setStep(3);
+                  }}
+                >
+                  <fieldset>
+                    <legend>{project.ecosystem === 'pypi' ? 'Manifiesto' : 'Módulos Maven'}</legend>
+                    <div className="choice-grid">
+                      {project.modules.map((module) => (
+                        <label key={module}>
+                          <input
+                            type="checkbox"
+                            aria-label={module === '.' ? 'Raíz y reactor completo' : module}
+                            checked={modules.includes(module)}
+                            onChange={(e) =>
+                              setModules((v) =>
+                                e.target.checked
+                                  ? module === '.'
+                                    ? ['.']
+                                    : [...v.filter((m) => m !== '.'), module]
+                                  : v.filter((m) => m !== module),
+                              )
+                            }
+                          />
+                          {module === '.' ? 'Raíz y reactor completo' : module}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  {!!project.profiles.length && (
+                    <fieldset>
+                      <legend>Perfiles</legend>
+                      <div className="choice-grid">
+                        {project.profiles.map((profile) => (
+                          <label key={profile}>
+                            <input
+                              type="checkbox"
+                              checked={profiles.includes(profile)}
+                              onChange={(e) =>
+                                setProfiles((v) => toggle(v, profile, e.target.checked))
+                              }
+                            />
+                            {profile}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+                  <fieldset>
+                    <legend>Scopes incluidos</legend>
+                    <div className="choice-grid">
+                      {(project.ecosystem === 'pypi' ? ['runtime'] : options.scopes).map(
+                        (scope) => (
+                          <label key={scope}>
+                            <input
+                              aria-label={scope}
+                              type="checkbox"
+                              checked={scopes.includes(scope)}
+                              onChange={(e) => setScopes((v) => toggle(v, scope, e.target.checked))}
+                            />
+                            {scope}
+                          </label>
+                        ),
+                      )}
+                    </div>
+                  </fieldset>
+                  {project.ecosystem === 'pypi' && (
+                    <p className="inline-note">
+                      Python · requirements.txt con versiones exactas. Se consultan requisitos
+                      declarados; no se resuelven transitivas.
+                    </p>
+                  )}
+                  <div className="form-actions">
+                    <button type="button" onClick={() => setStep(1)}>
+                      <ArrowLeft />
+                      Cambiar origen
+                    </button>
+                    <button className="primary" disabled={!modules.length || !scopes.length}>
+                      Revisar configuración
+                      <ArrowRight />
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+            {step === 3 && project && (
+              <>
+                <h2>Listo para analizar</h2>
+                <div className="confirmation-identity">
+                  <GitBranch />
+                  <strong>{project.name}</strong>
+                </div>
+                <dl>
+                  <dt>Origen</dt>
+                  <dd>
+                    <code>{project.sourceReference}</code>
+                  </dd>
+                  <dt>Referencia</dt>
+                  <dd>
+                    <code>{project.analyzedReference}</code>
+                  </dd>
+                  <dt>Módulos</dt>
+                  <dd>{modules.join(', ')}</dd>
+                  <dt>Scopes</dt>
+                  <dd>{scopes.join(', ')}</dd>
+                  <dt>Perfiles</dt>
+                  <dd>{profiles.join(', ') || 'Sin perfiles'}</dd>
+                </dl>
+                <div className="form-actions">
+                  <button disabled={busy} onClick={() => setStep(2)}>
+                    <ArrowLeft />
+                    Editar configuración
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={busy || !modules.length || !scopes.length}
+                    onClick={() => void submit()}
+                  >
+                    {busy ? <LoaderCircle className="icon-spin" /> : <ScanLine />}
+                    {busy ? 'Guardando…' : 'Registrar análisis'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+          <aside className="panel import-summary" aria-label="Resumen del análisis">
+            <h2>{project?.name ?? 'Tu próximo análisis'}</h2>
             <dl>
-              <dt>Fuente del proyecto</dt><dd><code>{catalog.projects.find(project => project.id === projectId)?.sourceReference}</code></dd>
-              <dt>Huella del catálogo</dt><dd><code>{catalog.projects.find(project => project.id === projectId)?.analyzedReference}</code></dd>
+              <dt>Origen</dt>
+              <dd>
+                {project
+                  ? project.sourceReference.startsWith('git+')
+                    ? 'Repositorio GitHub'
+                    : 'Archivo importado'
+                  : 'Pendiente de importar'}
+              </dd>
+              <dt>Configuración</dt>
+              <dd>{scopes.join(' · ') || 'Sin scopes seleccionados'}</dd>
             </dl>
-            <p className="muted">La referencia se valida de nuevo al registrar el análisis. Entorno: Java 21</p>
-            <fieldset className="scopes">
-              <legend>Módulos</legend>
-              {(catalog.projects.find(project => project.id === projectId)?.modules ?? []).sort().map(module => <label key={module}>
-                <input type="checkbox" checked={modules.includes(module)} onChange={event => setModules(current => {
-                  if (!event.target.checked) return current.filter(value => value !== module);
-                  return module === '.' ? ['.'] : [...current.filter(value => value !== '.'), module];
-                })} />{module === '.' ? 'Raíz y reactor completo' : module}
-              </label>)}
-            </fieldset>
-            {(catalog.projects.find(project => project.id === projectId)?.profiles.length ?? 0) > 0 && <fieldset className="scopes">
-              <legend>Perfiles</legend>
-              {catalog.projects.find(project => project.id === projectId)!.profiles.map(profile => <label key={profile}>
-                <input type="checkbox" checked={profiles.includes(profile)} onChange={event => setProfiles(current =>
-                  event.target.checked ? [...current, profile] : current.filter(value => value !== profile))} />{profile}
-              </label>)}
-            </fieldset>}
-            <fieldset className="scopes">
-              <legend>Scopes incluidos</legend>
-              {catalog.scopes.map(scope => <label key={scope}>
-                <input type="checkbox" checked={scopes.includes(scope)} onChange={event => setScopes(current =>
-                  event.target.checked ? [...current, scope] : current.filter(value => value !== scope))} />
-                {scope}
-              </label>)}
-            </fieldset>
-            <p className="muted">Los scopes seleccionan los componentes incluidos. La resolución conserva las rutas Maven completas.</p>
-            <label htmlFor="deployment">Contexto de despliegue declarado (opcional)</label>
-            <textarea id="deployment" maxLength={500} rows={3} value={context}
-              onChange={event => setContext(event.target.value)} aria-describedby="deployment-help" />
-            <p id="deployment-help" className="muted">Hasta 500 caracteres. Esta declaración no acredita el despliegue real.</p>
-            <button type="submit">{busy ? 'Guardando…' : 'Registrar análisis'}</button>
-          </fieldset>
-        </form>
+            {project && (
+              <details>
+                <summary>Origen y huella</summary>
+                <code className="wrap-code">{project.sourceReference}</code>
+                <code className="wrap-code">{project.analyzedReference}</code>
+              </details>
+            )}
+          </aside>
+        </div>
       )}
     </section>
   );

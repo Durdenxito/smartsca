@@ -1,72 +1,182 @@
-import { useEffect, useState } from 'react';
-import { request, errorMessage, type AnalysisHistory } from '../api/client';
+import { useState } from 'react';
+import { Activity, ArrowUpRight, Plus, Search, GitBranch } from 'lucide-react';
+import type { AnalysisHistory } from '../api/client';
+import { DataState, useRemote } from '../components/Workspace';
 
-/** Lists saved metadata; filters and pagination survive a reload in the URL. */
 export default function HistoryPage({ query }: { query: string }) {
-  const params = new URLSearchParams(query);
-  const [project, setProject] = useState(params.get('projectId') ?? '');
-  const [status, setStatus] = useState(params.get('status') ?? '');
-  const [history, setHistory] = useState<AnalysisHistory>();
-  const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    setHistory(undefined); setError('');
-    const filters = new URLSearchParams(query);
-    const api = new URLSearchParams();
-    for (const name of ['projectId', 'status', 'offset']) if (filters.has(name)) api.set(name, filters.get(name)!);
-    void request<AnalysisHistory>(`/analyses?${api}`, { signal: controller.signal })
-      .then(value => { if (!controller.signal.aborted) setHistory(value); })
-      .catch(error => { if (!controller.signal.aborted) setError(errorMessage(error)); });
-    return () => controller.abort();
-  }, [query, retry]);
+  const params = new URLSearchParams(query),
+    api = new URLSearchParams();
+  for (const key of ['projectId', 'offset']) if (params.get(key)) api.set(key, params.get(key)!);
+  const result = useRemote<AnalysisHistory>(`/analyses?${api}`);
+  const [search, setSearch] = useState(params.get('projectId') ?? '');
   function navigate(offset: number) {
-    const filters = new URLSearchParams(query);
-    filters.set('offset', String(offset));
-    window.location.hash = `history?${filters}`;
+    const next = new URLSearchParams(api);
+    next.set('offset', String(offset));
+    window.location.hash = `history?${next}`;
   }
-  return <section aria-labelledby="history-title">
-    <h1 id="history-title">Historial de análisis</h1>
-    <p>Historial común del prototipo. Abrir un análisis recupera su instantánea y política originales, sin consultar proveedores ni recalcular resultados.</p>
-    <form onSubmit={event => {
-      event.preventDefault();
-      const filters = new URLSearchParams();
-      if (project.trim()) filters.set('projectId', project.trim());
-      if (status) filters.set('status', status);
-      const target = `#history${filters.size ? `?${filters}` : ''}`;
-      if (window.location.hash === target) setRetry(value => value + 1);
-      else window.location.hash = target;
-    }}>
-      <div className="filters">
-        <label>Filtrar por identificador de proyecto<input type="search" maxLength={64} value={project} placeholder="maven-basic" onChange={event => setProject(event.target.value)} /></label>
-        <label>Filtrar por estado<select value={status} onChange={event => setStatus(event.target.value)}>
-          <option value="">Todos</option>{['EN_COLA', 'EN_EJECUCION', 'COMPLETO', 'PARCIAL', 'FALLIDO'].map(value => <option key={value}>{value}</option>)}
-        </select></label>
+  const today = new Date(),
+    yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const groups = new Map<string, AnalysisHistory['items']>();
+  for (const item of result.data?.items ?? []) {
+    const date = new Date(item.createdAt),
+      day =
+        date.toDateString() === today.toDateString()
+          ? 'Hoy'
+          : date.toDateString() === yesterday.toDateString()
+            ? 'Ayer'
+            : date.toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
+    groups.set(day, [...(groups.get(day) ?? []), item]);
+  }
+  return (
+    <section aria-labelledby="executions-title">
+      <div className="page-heading">
+        <div>
+          <h1 id="executions-title">Ejecuciones</h1>
+        </div>
+        <a className="primary action-link" href="#">
+          <Plus />
+          Nuevo análisis
+        </a>
       </div>
-      <p><button type="submit">Aplicar filtros</button>{' '}<a href="#history">Limpiar filtros</a></p>
-    </form>
-    {error && <p role="alert" className="error">{error}</p>}
-    {!history && !error && <p role="status">Consultando historial guardado…</p>}
-    {history && <>
-      <p role="status">{history.items.length} análisis en esta página.</p>
-      {!history.items.length ? <p>No hay análisis para los filtros seleccionados.</p> : <div className="table-scroll"><table>
-        <caption>Análisis persistidos, más recientes primero</caption>
-        <thead><tr><th scope="col">Proyecto y referencia</th><th scope="col">Configuración guardada</th><th scope="col">Fechas y duración</th><th scope="col">Estado</th><th scope="col">Resultados</th></tr></thead>
-        <tbody>{history.items.map(value => <tr key={value.id}>
-          <th scope="row">{value.projectName}<code className="identifier">{value.projectId}</code><code className="identifier">{value.sourceReference}</code><code className="identifier">{value.analyzedReference}</code></th>
-          <td>Módulos: {value.configuration.modules.join(', ')}<br />Perfiles: {value.configuration.profiles.join(', ') || 'Sin perfiles'}<br />Scopes: {value.configuration.scopes.join(', ')}<br />Entorno: {value.configuration.environmentId}<br />Contexto declarado: {value.configuration.declaredDeployment || 'No declarado'}</td>
-          <td>Registro: {new Date(value.createdAt).toLocaleString('es-PE')}<br />Inicio: {value.startedAt ? new Date(value.startedAt).toLocaleString('es-PE') : 'No disponible'}<br />Fin: {value.finishedAt ? new Date(value.finishedAt).toLocaleString('es-PE') : 'No disponible'}<br />Duración: {value.startedAt && value.finishedAt ? `${Math.max(0, (Date.parse(value.finishedAt) - Date.parse(value.startedAt)) / 1000).toFixed(1)} s` : 'No disponible'}</td>
-          <td>{value.status}{value.status === 'PARCIAL' && <p className="muted">Resultados incompletos; revisar cobertura.</p>}{value.status === 'FALLIDO' && <p className="muted">Consultar diagnóstico y datos disponibles.</p>}</td>
-          <td><code className="identifier">{value.id}</code><a href={`#analysis/${value.id}`}>Estado y diagnóstico</a><br /><a href={`#analysis/${value.id}/summary`}>Resumen y cobertura</a></td>
-        </tr>)}</tbody>
-      </table></div>}
-      <p className="muted">Hasta 20 registros por página; desempate por identificador. Nuevas ejecuciones y cambios de estado pueden desplazar páginas al actualizar.</p>
-      {history.navigationLimited && <p className="error">Se alcanzó el límite de navegación del historial (offset 10000). Acota los filtros; esta lista no es exhaustiva.</p>}
-      <nav aria-label="Páginas del historial">
-        <button disabled={history.offset === 0} onClick={() => navigate(Math.max(0, history.offset - 20))}>Anterior</button>{' '}
-        <button disabled={history.nextOffset == null} onClick={() => navigate(history.nextOffset!)}>Siguiente</button>
-      </nav>
-    </>}
-    <button onClick={() => setRetry(value => value + 1)}>Actualizar historial</button>
-  </section>;
+      <form
+        className="search-field history-filter"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const next = new URLSearchParams();
+          if (search.trim()) next.set('projectId', search.trim());
+          const hash = `#history${next.size ? '?' + next : ''}`;
+          if (window.location.hash === hash) result.reload();
+          else window.location.hash = hash;
+        }}
+      >
+        <Search />
+        <input
+          type="search"
+          aria-label="Filtrar por identificador de proyecto"
+          placeholder="Identificador de proyecto"
+          maxLength={64}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <button>Filtrar</button>
+      </form>
+      <DataState error={result.error} retry={result.reload} loading={!result.data} />
+      {result.data && (
+        <>
+          <p className="execution-page-count" role="status">
+            {result.data.items.length} ejecuciones en esta página.
+          </p>
+          {!result.data.items.length && (
+            <div className="panel empty-state">
+              <Activity />
+              <h2>Aún no hay ejecuciones</h2>
+              <p>Importa un proyecto para guardar tu primer análisis.</p>
+              <a href="#">
+                Nuevo análisis
+                <ArrowUpRight />
+              </a>
+            </div>
+          )}
+          <div className="execution-groups">
+            {[...groups].map(([day, items]) => (
+              <section className="execution-day" aria-label={day} key={day}>
+                <h2>{day}</h2>
+                <ul className="execution-items">
+                  {items.map((item) => {
+                    const seconds = item.finishedAt
+                      ? Math.max(
+                          0,
+                          Math.floor(
+                            (Date.parse(item.finishedAt) - Date.parse(item.createdAt)) / 1000,
+                          ),
+                        )
+                      : null;
+                    return (
+                      <li className="execution-item" key={item.id}>
+                        <div className="execution-item-top">
+                          <span className="package-icon">
+                            <GitBranch />
+                          </span>
+                          <div>
+                            <h3>{item.projectName}</h3>
+                            <p>
+                              <time dateTime={item.createdAt}>
+                                {new Date(item.createdAt).toLocaleTimeString('es-PE', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  hour12: false,
+                                })}
+                              </time>{' '}
+                              ·{' '}
+                              {seconds == null
+                                ? 'Duración no disponible'
+                                : `${Math.floor(seconds / 60)} min ${seconds % 60} s`}{' '}
+                              · {item.configuration.scopes.join(', ')}
+                            </p>
+                          </div>
+                          <a
+                            href={`#analysis/${item.id}`}
+                            aria-label={`Abrir análisis de ${item.projectName}`}
+                          >
+                            Abrir
+                            <ArrowUpRight />
+                          </a>
+                        </div>
+                        <details>
+                          <summary>Referencia y configuración</summary>
+                          <dl>
+                            <dt>Identificador</dt>
+                            <dd>
+                              <code>{item.id}</code>
+                            </dd>
+                            <dt>Proyecto</dt>
+                            <dd>{item.projectId}</dd>
+                            <dt>Origen</dt>
+                            <dd>
+                              <code>{item.sourceReference}</code>
+                            </dd>
+                            <dt>Referencia</dt>
+                            <dd>
+                              <code>{item.analyzedReference}</code>
+                            </dd>
+                            <dt>Módulos</dt>
+                            <dd>{item.configuration.modules.join(', ')}</dd>
+                            <dt>Perfiles</dt>
+                            <dd>{item.configuration.profiles.join(', ') || 'Sin perfiles'}</dd>
+                          </dl>
+                        </details>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
+          <nav className="pagination" aria-label="Páginas del historial">
+            <span>
+              {result.data.offset + 1}–{result.data.offset + result.data.items.length}
+            </span>
+            <button
+              disabled={!result.data.offset}
+              onClick={() => navigate(Math.max(0, result.data!.offset - 20))}
+            >
+              Anterior
+            </button>
+            <button
+              disabled={result.data.nextOffset == null}
+              onClick={() => navigate(result.data!.nextOffset!)}
+            >
+              Siguiente
+            </button>
+          </nav>
+          {result.data.navigationLimited && (
+            <p className="inline-note">
+              Se alcanzó el límite de navegación. Filtra por un proyecto.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
 }

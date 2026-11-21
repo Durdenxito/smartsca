@@ -12,8 +12,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Runs against an explicitly supplied disposable PostgreSQL database, including a server restart. */
 @EnabledIfEnvironmentVariable(named = "SMARTSCA_TEST_DB_URL", matches = ".+")
+@org.junit.jupiter.api.Tag("integration")
 class AnalysisPersistenceTests {
-    private final HttpClient client = HttpClient.newHttpClient();
+    private final AuthenticatedHttp http = new AuthenticatedHttp();
     private final JsonMapper json = JsonMapper.builder().build();
 
     private ConfigurableApplicationContext start() {
@@ -27,10 +28,7 @@ class AnalysisPersistenceTests {
     }
 
     private HttpResponse<String> call(ConfigurableApplicationContext server, String path, String body) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getEnvironment().getProperty("local.server.port") + path));
-        if (body == null) request.GET();
-        else request.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return http.call(server, path, body);
     }
 
     @Test void apiPersistsConfigurationAndReturnsTheSameRecordAfterRestart() throws Exception {
@@ -83,10 +81,10 @@ class AnalysisPersistenceTests {
         String location;
         String graph;
         try (var server = start()) {
-            var repository = server.getBean(com.smartsca.application.port.outbound.AnalysisRepository.class);
-            var useCase = server.getBean(com.smartsca.application.port.inbound.StartAnalysisUseCase.class);
-            useCase.start("maven-basic", null);
-            useCase.start("maven-basic", null);
+            var repository = server.getBean(com.smartsca.application.port.outbound.IAnalysisRepository.class);
+            var useCase = server.getBean(com.smartsca.application.port.inbound.IStartAnalysisUseCase.class);
+            http.asUser(server, () -> useCase.start("maven-basic", null));
+            http.asUser(server, () -> useCase.start("maven-basic", null));
             try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
                 var a = pool.submit(() -> repository.claimNextPending().orElseThrow());
                 var b = pool.submit(() -> repository.claimNextPending().orElseThrow());
@@ -103,18 +101,18 @@ class AnalysisPersistenceTests {
             var accepted = call(server, "/api/analyses", "{\"projectId\":\"maven-multimodule\"}");
             assertEquals(202, accepted.statusCode());
             location = accepted.headers().firstValue("Location").orElseThrow();
-            var runner = server.getBean(com.smartsca.application.port.inbound.RunPendingAnalysesUseCase.class);
+            var runner = server.getBean(com.smartsca.application.port.inbound.IRunPendingAnalysesUseCase.class);
             long deadline = System.nanoTime() + java.time.Duration.ofSeconds(180).toNanos();
             tools.jackson.databind.JsonNode record;
             do {
                 runner.runPending(4);
                 record = json.readTree(call(server, location, null).body());
                 if (record.path("status").asString().equals("FALLIDO")) fail(record.toString());
-                if (record.path("status").asString().equals("PARCIAL")) break;
+                if (record.path("status").asString().equals("FINALIZADO")) break;
                 Thread.sleep(200);
             } while (System.nanoTime() < deadline);
-            assertEquals("PARCIAL", record.path("status").asString());
-            assertEquals("INVENTARIO_Y_EVIDENCIAS_DISPONIBLES", record.path("currentStep").asString());
+            assertEquals("FINALIZADO", record.path("status").asString());
+            assertEquals("RESULTADOS_DISPONIBLES", record.path("currentStep").asString());
             assertTrue(record.path("vulnerabilitySnapshot").path("componentQueries").size() > 0);
             assertEquals("3.9.9", record.path("environmentVersions").path("maven").asString());
             assertEquals(3, record.path("dependencyGraph").path("rootsByModule").size());
@@ -131,7 +129,7 @@ class AnalysisPersistenceTests {
         }
         try (var restarted = start()) {
             var record = json.readTree(call(restarted, location, null).body());
-            assertEquals("PARCIAL", record.path("status").asString());
+            assertEquals("FINALIZADO", record.path("status").asString());
             assertEquals(json.readTree(graph), record.path("dependencyGraph"));
             assertEquals(3, json.readTree(call(restarted, location + "/components", null).body()).size());
             assertGraphQueries(restarted, location);

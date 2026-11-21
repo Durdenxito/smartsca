@@ -2,7 +2,7 @@ package com.smartsca.domain.component;
 import java.util.*;
 
 /** Persisted graph; shared identities retain distinct module/scope edges. */
-public record DependencyGraph(Map<String, String> rootsByModule, Map<String, Component> components,
+public record DependencyGraph(Map<String, String> rootsByModule, Map<String, ClsComponent> components,
                               Set<DependencyEdge> edges) {
     public DependencyGraph {
         rootsByModule = Map.copyOf(rootsByModule);
@@ -27,17 +27,17 @@ public record DependencyGraph(Map<String, String> rootsByModule, Map<String, Com
         return Map.copyOf(result);
     }
     /** The same selected inventory is used by all external sources. */
-    public List<Component> componentsInScopes(Set<String> scopes) {
+    public List<ClsComponent> componentsInScopes(Set<String> scopes) {
         var contexts = contextsByComponent();
         return components.values().stream().filter(component -> contexts.getOrDefault(component.purl(), Set.of())
             .stream().anyMatch(context -> scopes.contains(context.scope())))
-            .sorted(Comparator.comparing(Component::purl)).toList();
+            .sorted(Comparator.comparing(ClsComponent::purl)).toList();
     }
 
-    public record Neighborhood(String module, Component root, Component focus, List<Component> neighbors,
+    public record Neighborhood(String module, ClsComponent root, ClsComponent focus, List<ClsComponent> neighbors,
                                List<DependencyEdge> edges, int offset, int totalNeighbors, Integer nextOffset) {}
     public record Route(String module, String rootPurl, List<DependencyEdge> steps) {}
-    public record Routes(List<Route> routes, Map<String, Component> components, int offset,
+    public record Routes(List<Route> routes, Map<String, ClsComponent> components, int offset,
                          Integer nextOffset, boolean searchLimited) {}
 
     /** One-hop view, paged by identity; every scope/parent edge for that page is retained. */
@@ -86,7 +86,10 @@ public record DependencyGraph(Map<String, String> rootsByModule, Map<String, Com
                     return;
                 }
                 var parents = incoming.getOrDefault(context, Map.of()).getOrDefault(node, List.of());
-                if (reverse.size() >= 100) { if (!parents.isEmpty()) limited = true; return; }
+                if (reverse.size() >= 100) {
+                    if (!parents.isEmpty()) limited = true;
+                    return;
+                }
                 for (var edge : parents) {
                     if (found.size() >= offset + 21) return;
                     if (++work >= 50_000) { limited = true; return; }
@@ -105,7 +108,7 @@ public record DependencyGraph(Map<String, String> rootsByModule, Map<String, Com
             search.visit(entry.getKey(), entry.getValue(), purl, new ArrayList<>(), new HashSet<>(Set.of(purl)));
         }
         var page = search.found.stream().skip(offset).limit(20).toList();
-        var visible = new TreeMap<String, Component>();
+        var visible = new TreeMap<String, ClsComponent>();
         for (var route : page) {
             visible.put(route.rootPurl(), components.get(route.rootPurl()));
             for (var edge : route.steps()) {

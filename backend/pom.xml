@@ -14,8 +14,46 @@
 	<name>SmartSca</name>
 	<properties>
 		<java.version>21</java.version>
+		<test.reports>${project.build.directory}/surefire-reports</test.reports>
+		<test.groups></test.groups>
+		<test.excludedGroups></test.excludedGroups>
+		<coverage.file>${project.build.directory}/jacoco.exec</coverage.file>
+		<coverage.output>${project.build.directory}/site/jacoco</coverage.output>
+		<tomcat.version>11.0.27</tomcat.version>
+		<jackson-2-bom.version>2.21.8</jackson-2-bom.version>
+		<jackson-bom.version>3.1.8</jackson-bom.version>
+		<hibernate-validator.version>9.1.5.Final</hibernate-validator.version>
+		<json-smart.version>2.6.1</json-smart.version>
+		<postgresql.version>42.7.14</postgresql.version>
+		<logback.version>1.6.5</logback.version>
 	</properties>
-	<dependencies>
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.ow2.asm</groupId><artifactId>asm</artifactId><version>9.11.1</version>
+      </dependency>
+      <dependency>
+        <groupId>org.objenesis</groupId><artifactId>objenesis</artifactId><version>3.6</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.micrometer</groupId>
+      <artifactId>micrometer-registry-prometheus</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security-oauth2-client</artifactId>
+    </dependency>
 		<dependency>
 			<groupId>org.apache.commons</groupId>
 			<artifactId>commons-compress</artifactId>
@@ -34,6 +72,10 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
+      <exclusions>
+        <!-- Entities use annotations; JAXB XML mapping is disabled in application.yml. -->
+        <exclusion><groupId>org.glassfish.jaxb</groupId><artifactId>jaxb-runtime</artifactId></exclusion>
+      </exclusions>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -66,11 +108,122 @@
 
 	<build>
 		<plugins>
+      <plugin>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-maven-plugin</artifactId>
+        <version>${flyway.version}</version>
+        <configuration>
+          <url>${env.SMARTSCA_DB_URL}</url>
+          <user>${env.SMARTSCA_DB_USER}</user>
+          <password>${env.SMARTSCA_DB_PASSWORD}</password>
+          <locations><location>filesystem:src/main/resources/db/migration</location></locations>
+        </configuration>
+        <dependencies>
+          <dependency>
+            <groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId><version>${flyway.version}</version>
+          </dependency>
+          <dependency>
+            <groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><version>${postgresql.version}</version>
+          </dependency>
+        </dependencies>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <groups>${test.groups}</groups>
+          <excludedGroups>${test.excludedGroups}</excludedGroups>
+          <reportsDirectory>${test.reports}</reportsDirectory>
+        </configuration>
+      </plugin>
+			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>0.8.15</version>
+        <configuration>
+          <destFile>${coverage.file}</destFile>
+          <dataFile>${coverage.file}</dataFile>
+          <outputDirectory>${coverage.output}</outputDirectory>
+        </configuration>
+				<executions>
+					<execution>
+						<goals><goal>prepare-agent</goal></goals>
+					</execution>
+					<execution>
+						<id>coverage-report</id>
+						<phase>verify</phase>
+						<goals><goal>report</goal></goals>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 			</plugin>
 		</plugins>
 	</build>
+
+  <profiles>
+    <profile>
+      <id>unit</id>
+      <properties>
+        <test.excludedGroups>integration | system</test.excludedGroups>
+        <test.reports>${project.build.directory}/test-reports/unit</test.reports>
+        <coverage.file>${project.build.directory}/jacoco-unit.exec</coverage.file>
+        <coverage.output>${project.build.directory}/coverage/unit</coverage.output>
+      </properties>
+    </profile>
+    <profile>
+      <id>integration</id>
+      <properties>
+        <test.groups>integration</test.groups>
+        <test.excludedGroups>external</test.excludedGroups>
+        <test.reports>${project.build.directory}/test-reports/integration</test.reports>
+        <coverage.file>${project.build.directory}/jacoco-integration.exec</coverage.file>
+        <coverage.output>${project.build.directory}/coverage/integration</coverage.output>
+      </properties>
+    </profile>
+    <profile>
+      <id>system</id>
+      <properties>
+        <test.groups>system</test.groups>
+        <test.reports>${project.build.directory}/test-reports/system</test.reports>
+        <coverage.file>${project.build.directory}/jacoco-system.exec</coverage.file>
+        <coverage.output>${project.build.directory}/coverage/system</coverage.output>
+      </properties>
+    </profile>
+    <profile>
+      <id>mutation</id>
+      <build><plugins><plugin>
+        <groupId>org.pitest</groupId>
+        <artifactId>pitest-maven</artifactId>
+        <version>1.30.2</version>
+        <dependencies><dependency>
+          <groupId>org.pitest</groupId>
+          <artifactId>pitest-junit5-plugin</artifactId>
+          <version>1.2.3</version>
+        </dependency></dependencies>
+        <configuration>
+          <targetClasses>
+            <param>com.smartsca.adapter.outbound.python.PinnedRequirements</param>
+            <param>com.smartsca.domain.component.PackageEcosystem</param>
+            <param>com.smartsca.domain.vulnerability.CvssBase</param>
+          </targetClasses>
+          <targetTests>
+            <param>com.smartsca.PythonRequirementsTests</param>
+            <param>com.smartsca.PackageEcosystemTests</param>
+            <param>com.smartsca.CvssBaseTests</param>
+          </targetTests>
+          <outputFormats><param>HTML</param><param>XML</param></outputFormats>
+          <timestampedReports>false</timestampedReports>
+          <mutationThreshold>80</mutationThreshold>
+          <coverageThreshold>85</coverageThreshold>
+          <threads>2</threads>
+          <timeoutConstant>5000</timeoutConstant>
+          <failWhenNoMutations>true</failWhenNoMutations>
+        </configuration>
+      </plugin></plugins></build>
+    </profile>
+  </profiles>
 
 </project>

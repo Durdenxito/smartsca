@@ -1,7 +1,7 @@
 package com.smartsca;
 
-import com.smartsca.application.port.inbound.StartAnalysisUseCase;
-import com.smartsca.application.port.outbound.AnalysisRepository;
+import com.smartsca.application.port.inbound.IStartAnalysisUseCase;
+import com.smartsca.application.port.outbound.IAnalysisRepository;
 import com.smartsca.domain.*;
 import com.smartsca.domain.analysis.*;
 import com.smartsca.domain.component.DependencyGraph;
@@ -21,13 +21,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Real HTTP/PostgreSQL: unknown sections, observed zeros and failed/legacy snapshots stay distinct. */
 @EnabledIfEnvironmentVariable(named = "SMARTSCA_TEST_DB_URL", matches = ".+")
+@org.junit.jupiter.api.Tag("integration")
 class AnalysisExportTests {
+    private final AuthenticatedHttp http = new AuthenticatedHttp();
     private final JsonMapper json = JsonMapper.builder().build();
     private HttpResponse<String> get(ConfigurableApplicationContext server, String path) throws Exception {
-        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" +
-            server.getEnvironment().getProperty("local.server.port") + "/api/analyses/" + path)).build(), HttpResponse.BodyHandlers.ofString());
+        return http.call(server, "/api/analyses/" + path, null);
     }
-    private Analysis claim(AnalysisRepository repository, UUID id) {
+    private ClsAnalysis claim(IAnalysisRepository repository, UUID id) {
         var running = repository.claimNextPending().orElseThrow();
         while (!running.id().equals(id)) {
             repository.finish(running.finished(AnalysisStatus.FALLIDO, "TEST", List.of(), Map.of(), null, null, null, null));
@@ -39,9 +40,9 @@ class AnalysisExportTests {
         try (var server = SpringApplication.run(SmartScaApplication.class, "--server.port=0", "--smartsca.worker.enabled=false", "--smartsca.enrichment.enabled=false",
                 "--logging.level.root=WARN", "--spring.main.banner-mode=off", "--spring.datasource.url=" + System.getenv("SMARTSCA_TEST_DB_URL"),
                 "--spring.datasource.username=" + System.getenv("SMARTSCA_DB_USER"), "--spring.datasource.password=" + System.getenv("SMARTSCA_DB_PASSWORD"))) {
-            var repository = server.getBean(AnalysisRepository.class);
-            var start = server.getBean(StartAnalysisUseCase.class);
-            UUID id = start.start("maven-basic", null);
+            var repository = server.getBean(IAnalysisRepository.class);
+            var start = server.getBean(IStartAnalysisUseCase.class);
+            UUID id = http.asUser(server, () -> start.start("maven-basic", null));
             var queued = json.readTree(get(server, id + "/export").body());
             assertEquals("EN_COLA", queued.path("analysis").path("status").asString());
             assertEquals(4, queued.path("sectionsNotObtained").size());
@@ -55,7 +56,7 @@ class AnalysisExportTests {
             String a = VulnerabilityEnrichmentTests.A.purl(), b = VulnerabilityEnrichmentTests.B.purl(), cve = "CVE-2026-1111";
             var first = new Finding(a, cve); var second = new Finding(b, cve);
             var time = Instant.parse("2020-01-01T00:00:00Z");
-            var vulnerability = new Vulnerability(cve, Set.of(cve, "GHSA-reference"), Map.of("GHSA-reference", new Evidence<Advisory>("https://reference.test/advisory", time, "2019-12-01", EvidenceStatus.ERROR, null, "Detalle OSV fallido")),
+            var vulnerability = new ClsVulnerability(cve, Set.of(cve, "GHSA-reference"), Map.of("GHSA-reference", new Evidence<ClsAdvisory>("https://reference.test/advisory", time, "2019-12-01", EvidenceStatus.ERROR, null, "Detalle OSV fallido")),
                 new Evidence<>("https://reference.test/epss", time, null, EvidenceStatus.NO_APLICABLE, null, "No aplicable"),
                 new Evidence<>("https://reference.test/kev", time, null, EvidenceStatus.NO_DISPONIBLE, null, "Sin catálogo"));
             var snapshot = new VulnerabilitySnapshot(List.of(first, second, first), List.of(vulnerability, vulnerability), Map.of(
@@ -66,7 +67,7 @@ class AnalysisExportTests {
                 new HealthAssessment.Indicator(name, 0, "Cero publicado", List.of(), "https://reference.test/check"))));
             var stale = new HealthAssessment(a, Evidence.available("https://reference.test/scm", time, null, new HealthAssessment.RepositoryAssociation("github.com/demo/library", "reference")),
                 Evidence.available("https://reference.test/scorecard", time, null, new HealthAssessment.ScorecardReport("github.com/demo/library", "abc", "v5", "def", true, "scorecard-age-v1-90d")), indicators, List.of());
-            var risk = new RiskSnapshot(RiskPolicy.definition(), time, List.of(
+            var risk = new RiskSnapshot(new RiskSnapshot.Definition("smartsca-priority-v1", Map.of(), Map.of(), "historical", List.of(), List.of(), "historical", "historical"), time, List.of(
                 new RiskAssessment(first, "smartsca-priority-v1", RiskEvaluationStatus.EVALUADO, 0d, PriorityLevel.BAJA, false, List.of(), List.of("Cero evaluado guardado"), List.of()),
                 new RiskAssessment(second, "smartsca-priority-v1", RiskEvaluationStatus.PENDIENTE_REVISION, null, null, false, List.of(), List.of("Faltan datos"), List.of("Sin evaluación"))));
             var failed = running.finished(AnalysisStatus.FALLIDO, "REFERENCIA_FALLIDA", List.of("Diagnóstico conservado: <script>texto</script>"), Map.of("java", "21"), graph, snapshot,
@@ -90,16 +91,16 @@ class AnalysisExportTests {
             assertTrue(exported.path("analysis").path("healthAssessments").path(a).path("scorecard").path("value").path("stale").asBoolean());
             assertEquals(exported, json.readTree(get(server, id + "/export").body()));
             assertTrue(repository.readSbom(id).isEmpty(), "JSON export must not create an SBOM or rewrite the snapshot");
-            UUID legacyId = start.start("maven-basic", null);
+            UUID legacyId = http.asUser(server, () -> start.start("maven-basic", null));
             repository.finish(claim(repository, legacyId).finished(AnalysisStatus.PARCIAL, "LEGACY", List.of(), Map.of(), graph, null, null, null));
             var legacy = json.readTree(get(server, legacyId + "/export").body());
             assertEquals(3, legacy.path("sectionsNotObtained").size());
             assertTrue(legacy.path("coverage").path("osvComponentQueries").path("available").isNull());
             assertEquals(2, legacy.path("coverage").path("osvComponentQueries").path("total").asInt());
-            UUID emptyId = start.start("maven-basic", null);
+            UUID emptyId = http.asUser(server, () -> start.start("maven-basic", null));
             String root = graph.rootsByModule().get(".");
             repository.finish(claim(repository, emptyId).finished(AnalysisStatus.PARCIAL, "VACIO", List.of(), Map.of(), new DependencyGraph(Map.of(".", root), Map.of(root, graph.components().get(root)), Set.of()),
-                new VulnerabilitySnapshot(List.of(), List.of(), Map.of()), Map.of(), new RiskSnapshot(RiskPolicy.definition(), time, List.of())));
+                new VulnerabilitySnapshot(List.of(), List.of(), Map.of()), Map.of(), new RiskSnapshot(new RiskSnapshot.Definition("smartsca-priority-v1", Map.of(), Map.of(), "historical", List.of(), List.of(), "historical", "historical"), time, List.of())));
             var empty = json.readTree(get(server, emptyId + "/export").body());
             assertEquals(0, empty.path("selectedComponentPurls").size());
             for (var section : empty.path("coverage")) {

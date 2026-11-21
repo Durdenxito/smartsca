@@ -1,7 +1,7 @@
 package com.smartsca;
 
-import com.smartsca.adapter.outbound.maven.FixtureProjectSource;
-import com.smartsca.application.port.outbound.AnalysisRepository;
+import com.smartsca.adapter.outbound.maven.IFixtureProjectSource;
+import com.smartsca.application.port.outbound.IAnalysisRepository;
 import com.smartsca.application.service.*;
 import com.smartsca.domain.analysis.*;
 import java.nio.file.*;
@@ -17,20 +17,25 @@ class AnalysisRegistrationTests {
         Path folder = Files.createDirectory(root.resolve("sample"));
         Path pom = folder.resolve("pom.xml");
         Files.writeString(pom, "<project xmlns='http://maven.apache.org/POM/4.0.0'><artifactId>sample</artifactId><name>Sample</name></project>");
-        var source = new FixtureProjectSource(root);
-        var saved = new HashMap<UUID, Analysis>();
-        var repository = new AnalysisRepository() {
-            public void save(Analysis value) { saved.put(value.id(), value); }
-            public Optional<Analysis> get(UUID id) { return Optional.ofNullable(saved.get(id)); }
-            public com.smartsca.application.port.inbound.ListAnalysesUseCase.Page list(String project, AnalysisStatus status, int offset) { throw new UnsupportedOperationException(); }
-            public Optional<Analysis> claimNextPending() { return Optional.empty(); }
+        var source = new IFixtureProjectSource(root);
+        var saved = new HashMap<UUID, ClsAnalysis>();
+        var owner = UUID.randomUUID();
+        var owners = new HashMap<UUID, UUID>();
+        var repository = new IAnalysisRepository() {
+            public void save(ClsAnalysis value) { saved.put(value.id(), value); }
+            public void save(ClsAnalysis value, UUID user) { save(value); owners.put(value.id(), user); }
+            public Optional<ClsAnalysis> get(UUID id, UUID user) { return user.equals(owners.get(id)) ? get(id) : Optional.empty(); }
+            public Optional<ClsAnalysis> get(UUID id) { return Optional.ofNullable(saved.get(id)); }
+            public com.smartsca.application.port.inbound.IListAnalysesUseCase.Page list(UUID owner, String project, AnalysisStatus status, int offset) { throw new UnsupportedOperationException(); }
+            public Optional<ClsAnalysis> claimNextPending() { return Optional.empty(); }
             public void updateStep(UUID id, String step) { }
-            public void finish(Analysis value, AnalysisArtifact sbom) { saved.put(value.id(), value); }
+            public void finish(ClsAnalysis value, AnalysisArtifact sbom) { saved.put(value.id(), value); }
             public Optional<AnalysisArtifact> readSbom(UUID id) { return Optional.empty(); }
+            public Optional<AnalysisArtifact> readSbom(UUID id, UUID owner) { return Optional.empty(); }
             public void failInterrupted() { }
         };
-        var start = new StartAnalysisService(source, repository, "test");
-        var query = new QueryAnalysisService(repository);
+        var start = new ServicioStartAnalysis(source, repository, "test", () -> owner);
+        var query = new ServicioQueryAnalysis(repository, () -> owner);
         assertThrows(IllegalArgumentException.class, () -> query.list("../sample", null, 0));
         assertThrows(IllegalArgumentException.class, () -> query.list("x".repeat(65), null, 0));
         assertThrows(IllegalArgumentException.class, () -> query.list(null, null, -1));
@@ -46,7 +51,7 @@ class AnalysisRegistrationTests {
         assertThrows(IllegalArgumentException.class, () -> new AnalysisConfiguration(Set.of("."), Set.of(), defaults.scopes(), "java-21", "x".repeat(501)));
         assertTrue(saved.isEmpty());
         UUID id = start.start("sample", null);
-        Analysis analysis = query.get(id);
+        ClsAnalysis analysis = query.get(id);
         assertEquals(AnalysisStatus.EN_COLA, analysis.status());
         assertEquals(defaults, analysis.configuration());
         assertEquals("REGISTRADO", analysis.currentStep());

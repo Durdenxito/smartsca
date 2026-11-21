@@ -1,8 +1,7 @@
 spring:
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 11MB
+      enabled: false
   application:
     name: smartsca
   datasource:
@@ -15,11 +14,69 @@ spring:
     open-in-view: false
     properties:
       hibernate.type.json_format_mapper: jackson3
+      hibernate.xml_mapping_enabled: false
     hibernate:
       ddl-auto: validate
 
+server:
+  address: ${SMARTSCA_BIND_ADDRESS:127.0.0.1}
+  forward-headers-strategy: none
+  tomcat:
+    max-http-form-post-size: 8KB
+  servlet:
+    session:
+      timeout: 30m
+      tracking-modes: cookie
+      cookie:
+        name: SMARTSCA_SESSION
+        http-only: true
+        same-site: lax
+        secure: ${SMARTSCA_SECURE_COOKIES:false}
+
 smartsca:
+  auth:
+    require-https: ${SMARTSCA_REQUIRE_HTTPS:${SMARTSCA_SECURE_COOKIES:false}}
+    # Google aplazado: restaurar junto con los bloques OIDC y sus pruebas.
+    # public-base-url: ${SMARTSCA_PUBLIC_BASE_URL:http://localhost:5173}
+    # google:
+    #   enabled: ${SMARTSCA_GOOGLE_ENABLED:false}
+    #   client-id: ${SMARTSCA_GOOGLE_CLIENT_ID:}
+    #   client-secret: ${SMARTSCA_GOOGLE_CLIENT_SECRET:}
   imports-root: ${SMARTSCA_IMPORTS:../.smartsca/projects}
   fixtures-root: ${SMARTSCA_FIXTURES:../fixtures}
   enrichment:
     enabled: ${SMARTSCA_ENRICHMENT_ENABLED:true}
+  records:
+    read-enabled: ${SMARTSCA_RECORDS_READ_ENABLED:true}
+    reconcile-enabled: ${SMARTSCA_RECORDS_RECONCILE_ENABLED:false}
+    reconcile-delay-ms: 30000
+
+management:
+  server:
+    address: 127.0.0.1
+    port: ${SMARTSCA_MANAGEMENT_PORT:-1}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: smartsca
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+logging:
+  file:
+    name: ${SMARTSCA_LOG_FILE:}
+  structured:
+    format:
+      file: ecs
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      total-size-cap: 100MB
+      max-history: 7

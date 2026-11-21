@@ -1,6 +1,6 @@
 package com.smartsca;
 
-import com.smartsca.application.port.outbound.AnalysisRepository;
+import com.smartsca.application.port.outbound.IAnalysisRepository;
 import com.smartsca.domain.*;
 import com.smartsca.domain.analysis.*;
 import com.smartsca.domain.component.*;
@@ -21,15 +21,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Real PostgreSQL/HTTP: verify projected SQL, payload size and unchanged snapshot semantics. */
 @EnabledIfEnvironmentVariable(named = "SMARTSCA_TEST_DB_URL", matches = ".+")
+@org.junit.jupiter.api.Tag("integration")
 class AnalysisReadProjectionTests {
     public static class Queries implements StatementInspector {
         static final List<String> statements = new CopyOnWriteArrayList<>();
         public String inspect(String sql) { statements.add(sql); return sql; }
     }
+    private final AuthenticatedHttp http = new AuthenticatedHttp();
     private final JsonMapper json = JsonMapper.builder().build();
     private HttpResponse<String> get(ConfigurableApplicationContext server, UUID id, String suffix) throws Exception {
-        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" +
-            server.getEnvironment().getProperty("local.server.port") + "/api/analyses/" + id + suffix)).build(), HttpResponse.BodyHandlers.ofString());
+        return http.call(server, "/api/analyses/" + id + suffix, null);
     }
     private String columns() {
         var statements = Queries.statements.stream().map(String::toLowerCase).filter(sql -> sql.contains(" from analyses ")).toList();
@@ -44,12 +45,12 @@ class AnalysisReadProjectionTests {
             "--spring.datasource.url=" + System.getenv("SMARTSCA_TEST_DB_URL"),
             "--spring.datasource.username=" + System.getenv("SMARTSCA_DB_USER"), "--spring.datasource.password=" + System.getenv("SMARTSCA_DB_PASSWORD"),
             "--spring.jpa.properties.hibernate.session_factory.statement_inspector=" + Queries.class.getName())) {
-            var repository = server.getBean(AnalysisRepository.class);
+            var repository = server.getBean(IAnalysisRepository.class);
             var id = UUID.randomUUID();
             var now = Instant.now();
             String root = "pkg:maven/demo/root@1", compile = "pkg:maven/demo/compile@1", runtime = "pkg:maven/demo/runtime@1";
-            var components = new HashMap<String, Component>();
-            for (String purl : List.of(root, compile, runtime)) components.put(purl, new Component(purl, "maven", purl, "1", Map.of()));
+            var components = new HashMap<String, ClsComponent>();
+            for (String purl : List.of(root, compile, runtime)) components.put(purl, new ClsComponent(purl, "maven", purl, "1", Map.of()));
             var graph = new DependencyGraph(Map.of(".", root), components, Set.of(
                 new DependencyEdge(root, compile, new DependencyContext(".", "compile", "compile")),
                 new DependencyEdge(root, runtime, new DependencyContext(".", "runtime", "runtime"))));
@@ -58,10 +59,10 @@ class AnalysisReadProjectionTests {
                 List.of(Evidence.available("https://example.org/pom", now, null, "x".repeat(65536))));
             var vulnerabilities = new VulnerabilitySnapshot(List.of(), List.of(), Map.of(runtime, Evidence.available("https://example.org/osv", now, null, List.of())));
             var config = new AnalysisConfiguration(Set.of("."), Set.of(), Set.of("runtime"), "java-21", "Laboratorio");
-            var analysis = new Analysis(id, new Project("read-fixture", "Lecturas selectivas", "catalog:read-fixture", "fixture:test", Set.of("."), Set.of()),
+            var analysis = new ClsAnalysis(id, new ClsProject("read-fixture", "Lecturas selectivas", "catalog:read-fixture", "fixture:test", Set.of("."), Set.of()),
                 config, AnalysisStatus.PARCIAL, "TEST", now, now, now, "test", List.of("Diagnóstico guardado"), Map.of("maven", "test"),
                 graph, vulnerabilities, Map.of(runtime, health), null);
-            repository.save(analysis);
+            repository.save(analysis, http.owner(server));
             var full = get(server, id, "");
             assertEquals(200, full.statusCode());
 
@@ -75,8 +76,17 @@ class AnalysisReadProjectionTests {
             assertTrue(status.path("vulnerabilitiesAvailable").asBoolean());
             assertFalse(status.has("dependencyGraph"));
             assertFalse(status.has("healthAssessments"));
+            assertFalse(status.has("interpretationSnapshot"));
             assertTrue(statusResponse.body().length() < full.body().length() / 10);
             String selected = columns();
+            for (String column : List.of("dependency_graph", "vulnerability_snapshot", "health_assessments", "risk_snapshot", "interpretation_snapshot")) assertFalse(selected.contains(column), selected);
+
+            Queries.statements.clear();
+            var interpretation = get(server, id, "/interpretation");
+            assertEquals(200, interpretation.statusCode());
+            assertTrue(json.readTree(interpretation.body()).path("report").isNull());
+            selected = columns();
+            assertTrue(selected.contains("interpretation_snapshot"));
             for (String column : List.of("dependency_graph", "vulnerability_snapshot", "health_assessments", "risk_snapshot")) assertFalse(selected.contains(column), selected);
 
             Queries.statements.clear();
@@ -84,7 +94,8 @@ class AnalysisReadProjectionTests {
             assertEquals(200, resolution.statusCode(), resolution.body());
             assertEquals(json.readTree(full.body()).path("dependencyGraph"), json.readTree(resolution.body()).path("dependencyGraph"));
             selected = columns();
-            assertTrue(selected.contains("dependency_graph"));
+            assertTrue(selected.contains("sca_graph_document"),selected);
+            assertFalse(selected.contains("dependency_graph"),selected);
             for (String column : List.of("vulnerability_snapshot", "health_assessments", "risk_snapshot")) assertFalse(selected.contains(column), selected);
 
             Queries.statements.clear();
@@ -119,7 +130,7 @@ class AnalysisReadProjectionTests {
             assertEquals(json.readTree(full.body()), json.readTree(get(server, id, "").body()));
 
             UUID legacy = UUID.randomUUID();
-            repository.save(new Analysis(legacy, analysis.project(), config, AnalysisStatus.EN_COLA, "REGISTRADO", now, null, null, "test", List.of(), Map.of(), null, null, null, null));
+            repository.save(new ClsAnalysis(legacy, analysis.project(), config, AnalysisStatus.EN_COLA, "REGISTRADO", now, null, null, "test", List.of(), Map.of(), null, null, null, null), http.owner(server));
             assertFalse(json.readTree(get(server, legacy, "/status").body()).path("graphAvailable").asBoolean());
             assertTrue(json.readTree(get(server, legacy, "/sources").body()).path("vulnerabilitySnapshot").isNull());
             assertTrue(json.readTree(get(server, legacy, "/resolution").body()).path("dependencyGraph").isNull());

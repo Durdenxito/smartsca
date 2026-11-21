@@ -145,7 +145,7 @@ def main():
     classes = list(ET.parse(args.inputs / 'java.xml').getroot().iter('class'))
     tables = json.loads((args.inputs / 'schema.json').read_text(encoding='utf-8'))['tables']
     compose = json.loads((args.inputs / 'compose.json').read_text(encoding='utf-8'))
-    resolver = Path('backend/src/main/java/com/smartsca/adapter/outbound/maven/MavenDependencyResolver.java').read_text(encoding='utf-8')
+    resolver = Path('backend/src/main/java/com/smartsca/adapter/outbound/maven/IMavenDependencyResolver.java').read_text(encoding='utf-8')
     maven_image = re.search(r'IMAGE\s*=\s*"([^"]+)"', resolver).group(1)
     dictionary, er = database_docs(tables)
     parts = ['## SmartSCA — documentación generada', '',

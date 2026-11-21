@@ -6,12 +6,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DependencyGraphTests {
-    private Component component(String name) { return new Component(name, "maven", name, "1", Map.of()); }
+    private ClsComponent component(String name) { return new ClsComponent(name, "maven", name, "1", Map.of()); }
     private DependencyEdge edge(String parent, String child, String module, String scope) {
         return new DependencyEdge(parent, child, new DependencyContext(module, scope, scope));
     }
     private DependencyGraph graph(Map<String, String> roots, Set<DependencyEdge> edges) {
-        var components = new HashMap<String, Component>();
+        var components = new HashMap<String, ClsComponent>();
         roots.values().forEach(purl -> components.put(purl, component(purl)));
         for (var edge : edges) {
             components.put(edge.parentPurl(), component(edge.parentPurl()));
@@ -36,7 +36,7 @@ class DependencyGraphTests {
         assertEquals(0, graph.routes("root", "lib", 0).routes().size());
         assertTrue(graph.routes("root", "app", 0).routes().getFirst().steps().isEmpty());
         var neighborhood = graph.neighborhood("app", "shared", 0);
-        assertEquals(Set.of("a", "b"), new HashSet<>(neighborhood.neighbors().stream().map(Component::purl).toList()));
+        assertEquals(Set.of("a", "b"), new HashSet<>(neighborhood.neighbors().stream().map(ClsComponent::purl).toList()));
         assertEquals(4, neighborhood.edges().size());
         assertThrows(IllegalArgumentException.class, () -> graph.neighborhood("app", "lib-root", 0));
         assertThrows(IllegalArgumentException.class, () -> graph.routes("missing", null, 0));

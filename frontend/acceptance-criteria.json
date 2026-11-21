@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0",
+  "criteria": [
+    {
+      "id": "CU-ACC-01",
+      "testFile": "authentication.spec.ts",
+      "title": "@uat CU-ACC-01 registers through the UI, logs in, keeps personal history and clears it at logout",
+      "requirements": "RF-15",
+      "criterion": "Acceso, sesión y cierre desde la interfaz"
+    },
+    {
+      "id": "CU-PRIV-01",
+      "testFile": "authentication.spec.ts",
+      "title": "@uat CU-PRIV-01 another browser cannot open or export a private analysis even when its identifier is known",
+      "requirements": "RF-15",
+      "criterion": "Privacidad entre propietarios"
+    },
+    {
+      "id": "CU-JAVA-01",
+      "testFile": "import.spec.ts",
+      "title": "@uat CU-JAVA-01 imports a real ZIP, registers its project and resolves/downloads the same snapshot",
+      "requirements": "RF-14/RF-12",
+      "criterion": "Importación Java, resolución y descarga"
+    },
+    {
+      "id": "CU-PY-01",
+      "testFile": "python.spec.ts",
+      "title": "@uat CU-PY-01 imports pinned Python dependencies and preserves inventory, graph, exports and history",
+      "requirements": "Python MVP/RF-04/RF-05/RF-12/RF-13",
+      "criterion": "Inventario Python, grafo, exportaciones e historial"
+    },
+    {
+      "id": "CU-INPUT-01",
+      "testFile": "python.spec.ts",
+      "title": "@uat CU-INPUT-01 rejects unsupported Python declarations before publishing an imported project",
+      "requirements": "RF-14/Python MVP",
+      "criterion": "Rechazar manifiestos no admitidos sin publicar proyectos"
+    }
+  ],
+  "humanApproval": {
+    "status": "PENDING",
+    "reviewer": null,
+    "date": null,
+    "comment": "La ejecución técnica no constituye aprobación de un usuario real."
+  }
+}

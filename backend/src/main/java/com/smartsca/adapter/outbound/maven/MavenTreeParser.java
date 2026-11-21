@@ -1,7 +1,7 @@
 package com.smartsca.adapter.outbound.maven;
 
 import com.smartsca.domain.component.*;
-import com.smartsca.domain.component.Component;
+import com.smartsca.domain.component.ClsComponent;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -13,11 +13,11 @@ public final class MavenTreeParser {
     public record Tree(String json, String tgf) {}
     private record Artifact(String group, String name, String type, String classifier, String version, String scope) {
         String key() { return group + ":" + name + ":" + type + ":" + classifier; }
-        Component component() {
+        ClsComponent component() {
             String qualifiers = (!classifier.isEmpty() ? "classifier=" + encode(classifier) : "");
             if (!type.equals("jar")) qualifiers += (qualifiers.isEmpty() ? "" : "&") + "type=" + encode(type);
             String purl = "pkg:maven/" + encode(group) + "/" + encode(name) + "@" + encode(version) + (qualifiers.isEmpty() ? "" : "?" + qualifiers);
-            return new Component(purl, "maven", group + ":" + name, version,
+            return new ClsComponent(purl, "maven", group + ":" + name, version,
                 Map.of("groupId", group, "artifactId", name, "type", type, "classifier", classifier));
         }
     }
@@ -25,7 +25,7 @@ public final class MavenTreeParser {
     public DependencyGraph parse(Map<String, Tree> trees, Set<String> scopes) {
         try {
             var roots = new TreeMap<String, String>();
-            var components = new TreeMap<String, Component>();
+            var components = new TreeMap<String, ClsComponent>();
             var edges = new HashSet<DependencyEdge>();
             var mapper = JsonMapper.builder().build();
             for (var entry : trees.entrySet()) {
@@ -88,7 +88,7 @@ public final class MavenTreeParser {
     }
     private static void walk(String id, String module, Map<String, Artifact> nodes,
                              Map<String, List<String>> links, Map<String, Artifact> resolved, Set<String> scopes,
-                             Map<String, Component> components, Set<DependencyEdge> edges, Set<String> visited, int depth) {
+                             Map<String, ClsComponent> components, Set<DependencyEdge> edges, Set<String> visited, int depth) {
         if (depth > 100 || visited.size() > 50_000) throw new IllegalArgumentException("Recorrido demasiado grande.");
         if (!visited.add(id)) return;
         Artifact parent = resolved.get(nodes.get(id).key());
@@ -102,7 +102,7 @@ public final class MavenTreeParser {
             if (!Set.of("compile", "runtime", "test", "provided").contains(effective))
                 throw new IllegalArgumentException("Scope Maven no admitido.");
             if (!scopes.contains(effective)) continue;
-            Component parentValue = parent.component(), childValue = child.component();
+            ClsComponent parentValue = parent.component(), childValue = child.component();
             components.put(parentValue.purl(), parentValue);
             components.put(childValue.purl(), childValue);
             edges.add(new DependencyEdge(parentValue.purl(), childValue.purl(), new DependencyContext(module, declared.scope(), effective)));

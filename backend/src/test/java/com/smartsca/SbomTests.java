@@ -1,6 +1,6 @@
 package com.smartsca;
 
-import com.smartsca.adapter.outbound.sbom.CycloneDxSbomExporter;
+import com.smartsca.adapter.outbound.sbom.ICycloneDxSbomExporter;
 import com.smartsca.domain.analysis.*;
 import com.smartsca.domain.component.*;
 import java.time.Instant;
@@ -11,18 +11,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Schema validation and contrast are separate: a schema-valid changed inventory must still fail. */
 class SbomTests {
-    private final CycloneDxSbomExporter exporter = new CycloneDxSbomExporter();
+    private final ICycloneDxSbomExporter exporter = new ICycloneDxSbomExporter();
     private final JsonMapper json = JsonMapper.builder().build();
     private static final String ROOT = "pkg:maven/demo/app@1", PARENT = "pkg:maven/demo/parent@2", LIB = "pkg:maven/demo/lib@3?classifier=tests", TEST = "pkg:maven/demo/test@4";
-    static Analysis request(Project project, AnalysisConfiguration config) {
-        return new Analysis(UUID.randomUUID(), project, config, AnalysisStatus.EN_EJECUCION, "RESOLVIENDO_MAVEN", Instant.now(), Instant.now(), null,
+    static ClsAnalysis request(ClsProject project, AnalysisConfiguration config) {
+        return new ClsAnalysis(UUID.randomUUID(), project, config, AnalysisStatus.EN_EJECUCION, "RESOLVIENDO_MAVEN", Instant.now(), Instant.now(), null,
             "test", List.of(), Map.of(), null, null, null, null);
     }
-    private Analysis analysis() {
-        return request(new Project("sample", "Sample", "catalog:sample", "fixture:test", Set.of("."), Set.of("extra")),
+    private ClsAnalysis analysis() {
+        return request(new ClsProject("sample", "Sample", "catalog:sample", "fixture:test", Set.of("."), Set.of("extra")),
             new AnalysisConfiguration(Set.of("."), Set.of("extra"), Set.of("runtime"), "java-21", null));
     }
-    private Component component(String purl, String name, String version) { return new Component(purl, "maven", "demo:" + name, version, Map.of()); }
+    private ClsComponent component(String purl, String name, String version) { return new ClsComponent(purl, "maven", "demo:" + name, version, Map.of()); }
     private DependencyGraph graph() {
         return new DependencyGraph(Map.of(".", ROOT), Map.of(ROOT, component(ROOT, "app", "1"), PARENT, component(PARENT, "parent", "2"),
             LIB, component(LIB, "lib", "3"), TEST, component(TEST, "test", "4")), Set.of(
@@ -68,7 +68,7 @@ class SbomTests {
         assertThrows(IllegalArgumentException.class, () -> exporter.generateAndValidate(analysis, new DependencyGraph(Map.of(), Map.of(), Set.of())));
     }
     @Test void preservesMultipleModuleContextsAndRejectsModulesOutsideTheRecordedSelection() {
-        var analysis = request(new Project("sample", "Sample", "catalog:sample", "fixture:test", Set.of("app", "lib"), Set.of()),
+        var analysis = request(new ClsProject("sample", "Sample", "catalog:sample", "fixture:test", Set.of("app", "lib"), Set.of()),
             AnalysisConfiguration.defaults());
         var graph = new DependencyGraph(Map.of("app", ROOT, "lib", PARENT), Map.of(ROOT, component(ROOT, "app", "1"), PARENT, component(PARENT, "parent", "2"), LIB, component(LIB, "lib", "3")),
             Set.of(new DependencyEdge(ROOT, LIB, new DependencyContext("app", "compile", "compile")), new DependencyEdge(PARENT, LIB, new DependencyContext("lib", "compile", "compile"))));

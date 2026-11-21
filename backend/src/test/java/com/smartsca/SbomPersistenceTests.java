@@ -1,8 +1,8 @@
 package com.smartsca;
 
-import com.smartsca.adapter.outbound.sbom.CycloneDxSbomExporter;
-import com.smartsca.application.port.inbound.StartAnalysisUseCase;
-import com.smartsca.application.port.outbound.AnalysisRepository;
+import com.smartsca.adapter.outbound.sbom.ICycloneDxSbomExporter;
+import com.smartsca.application.port.inbound.IStartAnalysisUseCase;
+import com.smartsca.application.port.outbound.IAnalysisRepository;
 import com.smartsca.domain.analysis.*;
 import com.smartsca.domain.component.*;
 import java.net.URI;
@@ -18,8 +18,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Disposable PostgreSQL: atomic artifact/snapshot writes, byte-stable downloads and restart/legacy handling. */
 @EnabledIfEnvironmentVariable(named = "SMARTSCA_TEST_DB_URL", matches = ".+")
+@org.junit.jupiter.api.Tag("integration")
 class SbomPersistenceTests {
-    private final HttpClient client = HttpClient.newHttpClient();
+    private final AuthenticatedHttp http = new AuthenticatedHttp();
     private final JsonMapper json = JsonMapper.builder().build();
     private ConfigurableApplicationContext start() {
         return SpringApplication.run(SmartScaApplication.class, "--server.port=0", "--smartsca.worker.enabled=false", "--smartsca.enrichment.enabled=false",
@@ -27,13 +28,13 @@ class SbomPersistenceTests {
             "--spring.datasource.username=" + System.getenv("SMARTSCA_DB_USER"), "--spring.datasource.password=" + System.getenv("SMARTSCA_DB_PASSWORD"));
     }
     private HttpResponse<String> get(ConfigurableApplicationContext server, UUID id, String suffix) throws Exception {
-        return client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getEnvironment().getProperty("local.server.port") + "/api/analyses/" + id + suffix)).GET().build(), HttpResponse.BodyHandlers.ofString());
+        return http.call(server, "/api/analyses/" + id + suffix, null);
     }
     @Test void downloadsOnlyThePersistedValidatedArtifactAndCommitsItAtomicallyWithTheSnapshot() throws Exception {
         UUID id; String content; String record;
         try (var server = start()) {
-            var repository = server.getBean(AnalysisRepository.class);
-            id = server.getBean(StartAnalysisUseCase.class).start("maven-basic", null);
+            var repository = server.getBean(IAnalysisRepository.class);
+            id = http.asUser(server, () -> server.getBean(IStartAnalysisUseCase.class).start("maven-basic", null));
             assertEquals(409, get(server, id, "/sbom").statusCode());
             assertFalse(json.readTree(get(server, id, "/sbom/status").body()).path("available").asBoolean());
             assertEquals(404, get(server, UUID.randomUUID(), "/sbom").statusCode());
@@ -44,8 +45,8 @@ class SbomPersistenceTests {
                 running = repository.claimNextPending().orElseThrow();
             }
             String root = "pkg:maven/demo/basic@1";
-            var graph = new DependencyGraph(Map.of(".", root), Map.of(root, new Component(root, "maven", "demo:basic", "1", Map.of())), Set.of());
-            var artifact = new CycloneDxSbomExporter().generateAndValidate(running, graph);
+            var graph = new DependencyGraph(Map.of(".", root), Map.of(root, new ClsComponent(root, "maven", "demo:basic", "1", Map.of())), Set.of());
+            var artifact = new ICycloneDxSbomExporter().generateAndValidate(running, graph);
             var completed = running.finished(AnalysisStatus.PARCIAL, "INVENTARIO_Y_EVIDENCIAS_DISPONIBLES", List.of("SBOM validado; evaluación académica pendiente."), Map.of(), graph, null, null, null);
             var jdbc = new JdbcTemplate(server.getBean(javax.sql.DataSource.class));
             jdbc.update("INSERT INTO analysis_artifacts (analysis_id,schema_version,generated_at,sha256,content) VALUES (?,'1.6',CURRENT_TIMESTAMP,?,?)", id, artifact.sha256(), artifact.content());
@@ -64,9 +65,9 @@ class SbomPersistenceTests {
             assertEquals(artifact.sha256(), json.readTree(get(server, id, "/sbom/status").body()).path("sha256").asString());
             record = get(server, id, "").body();
             assertFalse(record.contains("bomFormat"), "Normal analysis queries must not serialize artifact bytes");
-            repository.finish(completed, new CycloneDxSbomExporter().generateAndValidate(running, graph));
+            repository.finish(completed, new ICycloneDxSbomExporter().generateAndValidate(running, graph));
             assertEquals(content, get(server, id, "/sbom").body(), "A repeated finish must not overwrite the original artifact");
-            var legacyId = server.getBean(StartAnalysisUseCase.class).start("maven-basic", null);
+            var legacyId = http.asUser(server, () -> server.getBean(IStartAnalysisUseCase.class).start("maven-basic", null));
             var legacy = repository.claimNextPending().orElseThrow();
             assertEquals(legacyId, legacy.id());
             repository.finish(legacy.finished(AnalysisStatus.PARCIAL, "TEST", List.of(), Map.of(), graph, null, null, null));

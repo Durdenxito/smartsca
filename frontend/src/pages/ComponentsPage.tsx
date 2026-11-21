@@ -1,82 +1,189 @@
-import { useEffect, useState } from 'react';
-import { request, errorMessage, type AnalysisInventory, type ComponentItem } from '../api/client';
-import HealthDetails from '../components/HealthDetails';
-import AnalysisNotice from '../components/AnalysisNotice';
+import { useState } from 'react';
+import { ArrowUpRight, Search, Boxes, Network } from 'lucide-react';
+import type { DependencyItem, SavedPage } from '../api/client';
+import { useWorkspace, ContextFilters, DataState, useRemote } from '../components/Workspace';
 
 export default function ComponentsPage({ id }: { id: string }) {
-  const [analysis, setAnalysis] = useState<AnalysisInventory>();
-  const [items, setItems] = useState<ComponentItem[]>([]);
-  const [search, setSearch] = useState('');
-  const [module, setModule] = useState('');
-  const [scope, setScope] = useState('');
-  const [direct, setDirect] = useState('');
-  const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
-  const [page, setPage] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setError('');
-    setAnalysis(undefined); setItems([]);
-    request<AnalysisInventory>(`/analyses/${encodeURIComponent(id)}/inventory`, { signal: controller.signal })
-      .then(value => { if (!controller.signal.aborted) { setAnalysis(value); setItems(value.items); } })
-      .catch(error => { if (!controller.signal.aborted) setError(errorMessage(error)); });
-    return () => controller.abort();
-  }, [id, retry]);
-
-  const filtered = items.map(item => ({ ...item, contexts: item.contexts.filter(context =>
-    (!module || context.module === module) && (!scope || context.scope === scope)
-    && (!direct || context.direct === (direct === 'true'))) })).filter(item => item.contexts.length
-      && `${item.component.name} ${item.component.version} ${item.component.purl}`.toLowerCase().includes(search.toLowerCase()));
-  const pages = Math.max(1, Math.ceil(filtered.length / 50));
-  const current = Math.min(page, pages - 1);
-
-  return <section aria-labelledby="components-title">
-    <h1 id="components-title">Inventario de componentes</h1>
-    <p><a href={`#analysis/${id}`}>Volver al estado del análisis</a></p>
-    <p><a href={`#analysis/${id}/graph`}>Explorar grafo y rutas</a></p>
-    {error && <><p role="alert" className="error">{error}</p><button onClick={() => setRetry(value => value + 1)}>Reintentar</button></>}
-    {!analysis && !error && <p role="status">Cargando inventario…</p>}
-    {analysis && <>
-      <p>{analysis.projectName} · Estado: {analysis.status}</p>
-      <AnalysisNotice status={analysis.status} />
-      <p><a href={`#analysis/${id}/summary`}>Consultar resumen y cobertura</a></p>
-      <p className="muted">Este inventario refleja la resolución Maven guardada. Consulta la salud y disponibilidad de evidencias por componente; las prioridades y sus limitaciones están en los hallazgos.</p>
-      {analysis.vulnerabilitiesAvailable && <p><a href={`#analysis/${id}/findings`}>Revisar vulnerabilidades y evidencias</a></p>}
-      <div className="filters">
-        <label>Buscar componente<input type="search" maxLength={256} value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} /></label>
-        <label>Filtrar por módulo<select value={module} onChange={event => { setModule(event.target.value); setPage(0); }}>
-          <option value="">Todos</option>{Object.keys(analysis.rootsByModule).sort().map(module => <option key={module}>{module}</option>)}
-        </select></label>
-        <label>Filtrar por scope<select value={scope} onChange={event => { setScope(event.target.value); setPage(0); }}>
-          <option value="">Todos</option>{[...analysis.scopes].sort().map(scope => <option key={scope}>{scope}</option>)}
-        </select></label>
-        <label>Filtrar por condición<select value={direct} onChange={event => { setDirect(event.target.value); setPage(0); }}>
-          <option value="">Todas</option><option value="true">Directa</option><option value="false">Transitiva</option>
-        </select></label>
+  const { params, metrics, href } = useWorkspace();
+  const query = new URLSearchParams();
+  for (const key of ['module', 'scope', 'search', 'direct', 'affected', 'offset'])
+    if (params.get(key)) query.set(key, params.get(key)!);
+  const result = useRemote<SavedPage<DependencyItem>>(
+    `/analyses/${encodeURIComponent(id)}/dependencies?${query}`,
+  );
+  const [search, setSearch] = useState(params.get('search') ?? '');
+  function filter(name: string, value: string) {
+    window.location.hash = href('/components', { [name]: value || null, offset: null });
+  }
+  return (
+    <section aria-labelledby="components-title">
+      <div className="page-heading">
+        <div>
+          <h1 id="components-title">Dependencias</h1>
+        </div>
+        <span className="small-tag">{result.data?.total ?? '—'} componentes</span>
       </div>
-      <p role="status">{filtered.length} componentes encontrados</p>
-      <div className="table-scroll"><table>
-        <caption>Identidades y contextos de las dependencias resueltas</caption>
-        <thead><tr><th scope="col">Componente / Package URL</th><th scope="col">Ecosistema</th><th scope="col">Versión</th><th scope="col">Módulo · Scope · Condición</th></tr></thead>
-        <tbody>{filtered.slice(current * 50, (current + 1) * 50).map(item => <tr key={item.component.purl}>
-          <td><strong>{item.component.name}</strong><p><a href={`#analysis/${id}/graph?component=${encodeURIComponent(item.component.purl)}`}>Ver grafo y rutas de {item.component.name}</a></p>
-            {analysis.vulnerabilitiesAvailable && <p><a href={`#analysis/${id}/findings?component=${encodeURIComponent(item.component.purl)}`}>Ver evidencias de {item.component.name}</a></p>}
-            <details><summary>Package URL y metadatos</summary><code>{item.component.purl}</code>
-            <dl>{Object.entries(item.component.metadata).filter(([, value]) => value).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-          </details><HealthDetails assessment={analysis.healthAssessments?.[item.component.purl]} /></td>
-          <td>{item.component.ecosystem}</td><td>{item.component.version}</td>
-          <td><ul>{item.contexts.map(context => <li key={`${context.module}/${context.scope}/${context.originalScope}/${context.direct}`}>
-            {context.module} · {context.scope} · {context.direct ? 'Directa' : 'Transitiva'}
-          </li>)}</ul></td>
-        </tr>)}</tbody>
-      </table></div>
-      {filtered.length === 0 && <p>No hay componentes que coincidan con estos filtros.</p>}
-      {pages > 1 && <nav aria-label="Páginas del inventario">
-        <button disabled={current === 0} onClick={() => setPage(current - 1)}>Anterior</button>
-        <span> Página {current + 1} de {pages} </span>
-        <button disabled={current + 1 === pages} onClick={() => setPage(current + 1)}>Siguiente</button>
-      </nav>}
-    </>}
-  </section>;
+      <ContextFilters />
+      <div className="panel list-panel">
+        <div className="list-toolbar">
+          <form
+            className="search-field"
+            onSubmit={(e) => {
+              e.preventDefault();
+              filter('search', search.trim());
+            }}
+          >
+            <Search />
+            <input
+              aria-label="Buscar dependencias"
+              type="search"
+              value={search}
+              maxLength={256}
+              placeholder="Nombre, versión o PURL…"
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <button>Buscar</button>
+          </form>
+          {metrics?.ecosystem !== 'pypi' && (
+            <select
+              aria-label="Relación de dependencia"
+              value={params.get('direct') ?? ''}
+              onChange={(e) => filter('direct', e.target.value)}
+            >
+              <option value="">Todas las relaciones</option>
+              <option value="true">Directas</option>
+              <option value="false">Solo transitivas</option>
+            </select>
+          )}
+          <select
+            aria-label="Hallazgos en dependencias"
+            value={params.get('affected') ?? ''}
+            onChange={(e) => filter('affected', e.target.value)}
+          >
+            <option value="">Todos los componentes</option>
+            <option value="true">Con hallazgos</option>
+            <option value="false">Sin hallazgos observados</option>
+          </select>
+        </div>
+        {[...query].filter(([key]) => !['module', 'scope', 'offset'].includes(key)).length > 0 && (
+          <div className="filter-chips">
+            <a
+              href={href('/components', {
+                search: null,
+                direct: null,
+                affected: null,
+                offset: null,
+              })}
+            >
+              Quitar filtros de dependencias ×
+            </a>
+          </div>
+        )}
+        <DataState error={result.error} retry={result.reload} loading={!result.data} />
+        {result.data && (
+          <>
+            <div className="dependency-list-head">
+              <span>Biblioteca / versión</span>
+              <span>Contexto</span>
+              <span>Exploración</span>
+            </div>
+            <ul className="dependency-rows" aria-label="Inventario de componentes">
+              {result.data.items.map((item) => (
+                <li key={item.component.purl}>
+                  <div className="dependency-identity">
+                    <span className="package-icon">
+                      <Boxes />
+                    </span>
+                    <div>
+                      <h2>{item.component.name}</h2>
+                      <code>{item.component.version}</code>
+                      <details>
+                        <summary>Identidad y metadatos</summary>
+                        <code className="wrap-code">{item.component.purl}</code>
+                        <dl>
+                          {Object.entries(item.component.metadata).map(([key, value]) => (
+                            <div key={key}>
+                              <dt>{key}</dt>
+                              <dd>{value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </details>
+                    </div>
+                  </div>
+                  <div className="dependency-context">
+                    <span className="small-tag">
+                      {item.component.ecosystem === 'pypi'
+                        ? 'Declarada'
+                        : item.contexts.some((c) => c.direct)
+                          ? 'Directa'
+                          : 'Transitiva'}
+                    </span>
+                    <span>{[...new Set(item.contexts.map((c) => c.scope))].join(' · ')}</span>
+                    <details>
+                      <summary>{new Set(item.contexts.map((c) => c.module)).size} módulos</summary>
+                      <ul>
+                        {item.contexts.map((c, i) => (
+                          <li key={i}>
+                            {c.module} · {c.scope}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </div>
+                  <div className="row-actions">
+                    <a href={href('/graph', { component: item.component.purl })}>
+                      <Network />
+                      Grafo
+                    </a>
+                    {item.affected === true && (
+                      <a href={href('/findings', { component: item.component.purl })}>
+                        Hallazgos
+                        <ArrowUpRight />
+                      </a>
+                    )}
+                    {item.affected === null && <span>Sin instantánea de hallazgos</span>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {!result.data.items.length && (
+              <div className="empty-state">
+                <Boxes />
+                <h2>Sin dependencias en esta selección</h2>
+                <p>Ajusta los filtros para explorar otro contexto.</p>
+              </div>
+            )}
+            <nav className="pagination" aria-label="Páginas del inventario">
+              <span>
+                {result.data.total
+                  ? `${result.data.offset + 1}–${result.data.offset + result.data.items.length} de ${result.data.total}`
+                  : '0 componentes'}
+              </span>
+              <button
+                disabled={!result.data.offset}
+                onClick={() => {
+                  window.location.hash = href('/components', {
+                    offset: String(Math.max(0, result.data!.offset - 50)),
+                  });
+                }}
+              >
+                Anterior
+              </button>
+              <button
+                disabled={result.data.nextOffset === null}
+                onClick={() => {
+                  window.location.hash = href('/components', {
+                    offset: String(result.data!.nextOffset),
+                  });
+                }}
+              >
+                Siguiente
+              </button>
+            </nav>
+          </>
+        )}
+      </div>
+    </section>
+  );
 }

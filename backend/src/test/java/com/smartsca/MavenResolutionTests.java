@@ -12,10 +12,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Ten real Maven fixtures, including mediation, classifier, scope, profile and multiple modules/parents. */
 @EnabledIfEnvironmentVariable(named = "SMARTSCA_TEST_DOCKER", matches = "true")
+@org.junit.jupiter.api.Tag("system")
 class MavenResolutionTests {
     @Test void resolvesAllFixturesAndPreservesContextAndMediatedVersions() throws Exception {
-        var source = new FixtureProjectSource(Path.of("../fixtures"));
-        var resolver = new MavenDependencyResolver(source, Duration.ofSeconds(180));
+        var source = new IFixtureProjectSource(Path.of("../fixtures"));
+        var resolver = new IMavenDependencyResolver(source, Duration.ofSeconds(180));
         var graphs = new HashMap<String, DependencyGraph>();
         assertEquals(10, source.listProjects().size());
         for (var project : source.listProjects()) {
@@ -23,7 +24,7 @@ class MavenResolutionTests {
             var graph = resolver.resolve(project, config);
             graphs.put(project.id(), graph);
             assertReference(project.id(), graph);
-            var sbom = new com.smartsca.adapter.outbound.sbom.CycloneDxSbomExporter().generateAndValidate(SbomTests.request(project, config), graph);
+            var sbom = new com.smartsca.adapter.outbound.sbom.ICycloneDxSbomExporter().generateAndValidate(SbomTests.request(project, config), graph);
             assertEquals("1.6", sbom.schemaVersion());
             assertFalse(sbom.content().isBlank());
             assertEquals(project.modules(), graph.rootsByModule().keySet());
@@ -56,7 +57,7 @@ class MavenResolutionTests {
         assertFalse(names(noProfile).contains("commons-codec:commons-codec"));
         var appOnly = new AnalysisConfiguration(Set.of("app"), Set.of(), AnalysisConfiguration.SUPPORTED_SCOPES, "java-21", null);
         assertEquals(Set.of("app"), resolver.resolve(source.validate("maven-multimodule", appOnly), appOnly).rootsByModule().keySet());
-        var shortResolver = new MavenDependencyResolver(source, Duration.ofMillis(100));
+        var shortResolver = new IMavenDependencyResolver(source, Duration.ofMillis(100));
         assertThrows(IllegalArgumentException.class, () -> shortResolver.resolve(source.validate("maven-direct", AnalysisConfiguration.defaults()), AnalysisConfiguration.defaults()));
     }
     private static void assertReference(String fixture, DependencyGraph graph) throws Exception {
