@@ -1,4 +1,34 @@
-# SmartSCA
+# proyecto-formatos-01
+
+## Ejecutar el paquete con Docker
+
+Requisitos: Docker Engine o Docker Desktop con contenedores Linux y Docker Compose v2. No hace falta instalar Java, Maven o Node en el equipo receptor. Extraer el ZIP y ejecutar desde su raíz:
+
+```powershell
+$env:POSTGRES_PASSWORD = 'REEMPLAZAR-POR-UNA-CLAVE-PROPIA'
+docker compose -p smartsca-portable -f infra/portable/compose.yml up -d --build
+```
+
+En Linux/macOS usar export POSTGRES_PASSWORD='clave-propia' antes del mismo comando Compose. Abrir http://localhost:8088 y registrar un usuario. La primera ejecución descarga imágenes y dependencias. Consultar el arranque con docker compose -p smartsca-portable -f infra/portable/compose.yml logs -f backend prepare. Cambiar el puerto mediante SMARTSCA_PORT si está ocupado.
+
+PostgreSQL no publica puertos. Sus datos, las importaciones y la caché del motor Docker usan volúmenes persistentes. docker compose -p smartsca-portable -f infra/portable/compose.yml down detiene el entorno conservándolos; añadir --volumes los elimina. El paquete inicia una base nueva; no incluye cuentas, contraseñas ni proyectos privados del equipo original.
+
+El servicio engine usa Docker-in-Docker privilegiado para resolver Maven en contenedores aislados, sin montar el socket Docker del equipo. Su API usa un socket Unix compartido únicamente con backend y prepare; no abre un listener TCP ni comparte ese socket con los trabajos de análisis. Ejecutar en una máquina local de confianza; no es una configuración de producción ni para un host compartido con usuarios no confiables. La interfaz se publica solo en localhost y usa HTTP local. Las consultas OSV/EPSS/KEV y las descargas de dependencias requieren Internet. Python conserva su alcance de requisitos declarados. El empaquetado Docker compila con tests omitidos; las verificaciones se ejecutan por separado.
+
+Para producir otra entrega desde una copia Git: `python scripts/package_source.py --output build/smartsca-source.zip`. Exporta exclusivamente el commit actual, conserva permisos de ejecución y rechaza archivos de datos privados o compilaciones. El ZIP resultante no incluye historia Git, dependencias descargadas ni imágenes Docker; se descargan al construir. El archivo de salida debe ser nuevo.
+
+## Workflows de calidad y pruebas
+
+| Automatización | Workflow | Implementación y reportes |
+|---|---|---|
+| SonarQube | [.github/workflows/quality-sonarqube.yml](.github/workflows/quality-sonarqube.yml) | Backend y cobertura JaCoCo; scripts/quality/sonar.py; artefactos quality-sonarqube y quality-sonarqube-coverage. Requiere SONAR_TOKEN, SONAR_HOST_URL y SONAR_PROJECT_KEY configurados. |
+| Semgrep CE | [.github/workflows/quality-semgrep.yml](.github/workflows/quality-semgrep.yml) | Código y automatizaciones; scripts/quality/scan.py y report.py; artefacto quality-semgrep. |
+| Snyk | [.github/workflows/quality-snyk.yml](.github/workflows/quality-snyk.yml) | Dependencias Maven y npm; scripts/quality/scan.py y report.py; artefacto quality-snyk. Requiere SNYK_TOKEN. |
+| Unitarias, mutaciones, integración, sistema, interfaz y aceptación automatizada | [.github/workflows/project-readme.yml](.github/workflows/project-readme.yml) | scripts/testing/run.py ejecuta; scripts/testing/report.py recoge resultados; artefacto smartsca-test-assessment con HTML, JSON, XML y reportes nativos. |
+
+Semgrep contempla push, pull request y ejecución manual según sus filtros de rutas. Snyk y SonarQube se limitan a main y ejecución manual; tener el workflow no implica que el servicio remoto esté configurado o que un análisis haya pasado. Los reportes de calidad se conservan 90 días y los de pruebas 30 días.
+
+Las pruebas backend están en backend/src/test/java; los perfiles unit/integration/system/mutation en backend/pom.xml. PIT cubre PinnedRequirements, PackageEcosystem y CvssBase. Las pruebas Playwright están en frontend/tests, con proyectos ui y acceptance; los casos de aceptación usan @uat y frontend/acceptance-criteria.json. La aceptación humana sigue siendo una revisión aparte. Los resultados de una corrida deben leerse con su commit y alcance, sin atribuir un resultado histórico al código actual.
 
 <!-- smartsca:generated:start -->
 ## SmartSCA — documentación generada

@@ -1,0 +1,77 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: smartsca
+      POSTGRES_USER: smartsca
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U smartsca -d smartsca']
+      interval: 5s
+      retries: 30
+  engine:
+    image: docker:28.5.2-dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ''
+    command: [dockerd, '--host=unix:///socket/docker.sock', '--group=1000']
+    volumes:
+      - engine:/var/lib/docker
+      - shared:/shared
+      - socket:/socket
+    networks: [engine]
+    healthcheck:
+      test: [CMD, docker, '--host=unix:///socket/docker.sock', info]
+      interval: 5s
+      retries: 60
+  prepare:
+    image: docker:28.5.2-cli
+    environment:
+      DOCKER_HOST: unix:///socket/docker.sock
+    volumes:
+      - ../analysis:/analysis:ro
+      - shared:/shared
+      - imports:/imports
+      - socket:/socket
+    networks: [engine]
+    depends_on:
+      engine: {condition: service_healthy}
+    command: [sh, -ec, 'chown 1000:1000 /shared /imports; docker build -t smartsca-maven:3.9.9-jdk21-plugin3.11.0 /analysis']
+  backend:
+    build:
+      context: ../..
+      dockerfile: infra/portable/backend.Dockerfile
+    environment:
+      SMARTSCA_DB_URL: jdbc:postgresql://postgres:5432/smartsca
+      SMARTSCA_DB_USER: smartsca
+      SMARTSCA_DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      DOCKER_HOST: unix:///socket/docker.sock
+    volumes:
+      - shared:/shared
+      - imports:/imports
+      - socket:/socket
+    networks: [database, engine, web]
+    depends_on:
+      postgres: {condition: service_healthy}
+      prepare: {condition: service_completed_successfully}
+  frontend:
+    build:
+      context: ../..
+      dockerfile: infra/portable/frontend.Dockerfile
+    ports: ['127.0.0.1:${SMARTSCA_PORT:-8088}:80']
+    networks: [web]
+    depends_on: [backend]
+networks:
+  database:
+    internal: true
+  engine: {}
+  web: {}
+volumes:
+  database: {}
+  engine: {}
+  shared: {}
+  imports: {}
+  socket: {}

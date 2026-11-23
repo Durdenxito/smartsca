@@ -1,0 +1,17 @@
+.git
+.codex
+.smartsca
+graphify-out
+build
+docs
+reports
+**/node_modules
+**/target
+**/dist
+**/test-results
+**/playwright-report
+**/__pycache__
+**/.env
+**/.env.*
+*.log
+smartsca-*.json
