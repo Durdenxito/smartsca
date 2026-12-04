@@ -11,6 +11,7 @@ const AnalysisStatusPage = lazy(() => import('./pages/AnalysisStatusPage'));
 const FindingsPage = lazy(() => import('./pages/FindingsPage'));
 const ComponentsPage = lazy(() => import('./pages/ComponentsPage'));
 const GraphPage = lazy(() => import('./pages/GraphPage'));
+const TelemetryPage = lazy(() => import('./pages/TelemetryPage'));
 
 export default function App() {
   const [hash, setHash] = useState(window.location.hash);
@@ -83,7 +84,9 @@ export default function App() {
         ? ''
         : hash.startsWith('#history')
           ? 'history'
-          : 'new';
+          : hash === '#telemetry'
+            ? 'telemetry'
+            : 'new';
   return (
     <Workspace
       key={session.account.id}
@@ -105,6 +108,12 @@ export default function App() {
             <GraphPage id={id} />
           ) : (
             <AnalysisStatusPage id={id} />
+          )
+        ) : path === 'telemetry' ? (
+          session.account.role === 'TECHNICAL' ? (
+            <TelemetryPage />
+          ) : (
+            <p role="alert">No tienes acceso a la telemetría global.</p>
           )
         ) : path === 'history' ? (
           <HistoryPage query={hash.split('?')[1] ?? ''} />

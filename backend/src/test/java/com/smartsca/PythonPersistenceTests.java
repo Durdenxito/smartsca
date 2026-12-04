@@ -30,7 +30,7 @@ class PythonPersistenceTests {
             "--spring.datasource.password=" + System.getenv("SMARTSCA_DB_PASSWORD"));
     }
     @Test void importsExecutesExportsAndReopensAnOwnedPythonAnalysisAcrossRestart() throws Exception {
-        String id, projectId, sbom, saved;
+        String id, projectId, saved;
         try (var server = start()) {
             var bad = http.zip(server, "invalid.zip", ProjectImportTests.archive(Map.of("requirements.txt", "-e .")));
             assertEquals(400, bad.statusCode(), bad.body());
@@ -49,7 +49,7 @@ class PythonPersistenceTests {
             var repository = server.getBean(IAnalysisRepository.class);
             server.getBean(IRunPendingAnalysesUseCase.class).runPending(1);
             UUID analysisId = UUID.fromString(id);
-            org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(20)).untilAsserted(() ->
+            org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(150)).untilAsserted(() ->
                 assertNotNull(repository.get(analysisId).orElseThrow().finishedAt()));
             var result = repository.get(UUID.fromString(id)).orElseThrow();
             assertPythonSnapshot(result);
@@ -59,16 +59,14 @@ class PythonPersistenceTests {
             assertTrue(exported.path("limitations").toString().contains("transitivas"));
             var invalidGraph = http.call(server, "/api/analyses/" + id + "/graph?module=other", null);
             assertEquals(400, invalidGraph.statusCode());
-            sbom = http.call(server, "/api/analyses/" + id + "/sbom", null).body();
-            assertTrue(sbom.contains("pkg:pypi/requests@2.31.0"));
-            assertTrue(sbom.contains("declared dependencies only"));
+            assertEquals(404, http.call(server, "/api/analyses/" + id + "/sbom", null).statusCode());
             assertEquals(404, other.call(server, "/api/analyses/" + id + "/export", null).statusCode());
             saved = http.call(server, "/api/analyses/" + id, null).body();
             assertEquals(json.readTree(saved), exported.path("analysis"));
         }
         try (var restarted = start()) {
             assertEquals(json.readTree(saved), json.readTree(http.call(restarted, "/api/analyses/" + id, null).body()));
-            assertEquals(sbom, http.call(restarted, "/api/analyses/" + id + "/sbom", null).body());
+            assertEquals(404, http.call(restarted, "/api/analyses/" + id + "/sbom", null).statusCode());
             assertTrue(http.call(restarted, "/api/projects", null).body().contains(projectId));
             assertTrue(http.call(restarted, "/api/analyses?projectId=" + projectId, null).body().contains(id));
         }
@@ -78,7 +76,8 @@ class PythonPersistenceTests {
         assertEquals("pypi", result.project().ecosystem());
         assertEquals(Set.of("runtime"), result.configuration().scopes());
         assertFalse(result.environmentVersions().containsKey("maven"));
-        assertEquals(2, result.dependencyGraph().componentsInScopes(Set.of("runtime")).size());
+        assertTrue(result.dependencyGraph().componentsInScopes(Set.of("runtime")).size() > 2);
+        assertEquals("python-pip-3.12-v1", result.configuration().environmentId());
         assertTrue(result.dependencyGraph().components().containsKey("pkg:pypi/flask@2.2.0"));
         assertTrue(result.diagnostics().stream().anyMatch(s -> s.contains("transitivas")));
     }

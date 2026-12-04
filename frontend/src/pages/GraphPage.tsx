@@ -207,7 +207,8 @@ export default function GraphPage({ id }: { id: string }) {
       <DataState error={resolution.error} retry={resolution.reload} loading={!resolution.data} />
       {snapshot && (
         <>
-          {available.some((c) => c.ecosystem === 'pypi') && (
+          {available.some((c) => c.ecosystem === 'pypi') &&
+            !Object.values(snapshot.components).some((c) => c.metadata.inventoryMethod === 'python-pip-3.12-v1') && (
             <p className="inline-note">
               Python: dependencias declaradas en requirements.txt. No se incluyen relaciones
               transitivas inferidas.

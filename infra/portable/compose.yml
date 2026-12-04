@@ -33,13 +33,14 @@ services:
       DOCKER_HOST: unix:///socket/docker.sock
     volumes:
       - ../analysis:/analysis:ro
+      - ../python:/python:ro
       - shared:/shared
       - imports:/imports
       - socket:/socket
     networks: [engine]
     depends_on:
       engine: {condition: service_healthy}
-    command: [sh, -ec, 'chown 1000:1000 /shared /imports; docker build -t smartsca-maven:3.9.9-jdk21-plugin3.11.0 /analysis']
+    command: [sh, -ec, 'chown 1000:1000 /shared /imports; docker build -t smartsca-maven:3.9.9-jdk21-plugin3.11.0 /analysis; docker build -t smartsca-python:3.12-pip26.3 /python']
   backend:
     build:
       context: ../..

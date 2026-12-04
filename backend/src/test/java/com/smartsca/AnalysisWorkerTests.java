@@ -55,18 +55,15 @@ class AnalysisWorkerTests {
         public void failInterrupted() { }
     }
     private ServicioRunAnalysis worker(MemoryRepository repository, IDependencyResolver resolver) {
-        return worker(repository, resolver, new com.smartsca.adapter.outbound.sbom.ICycloneDxSbomExporter());
+        return worker(repository, resolver, new com.smartsca.adapter.outbound.ai.IUnconfiguredAnalysisInterpreter());
     }
-    private ServicioRunAnalysis worker(MemoryRepository repository, IDependencyResolver resolver, ISbomExporter sbom) {
-        return worker(repository, resolver, sbom, new com.smartsca.adapter.outbound.ai.IUnconfiguredAnalysisInterpreter());
-    }
-    private ServicioRunAnalysis worker(MemoryRepository repository, IDependencyResolver resolver, ISbomExporter sbom, IAnalysisInterpreter interpreter) {
+    private ServicioRunAnalysis worker(MemoryRepository repository, IDependencyResolver resolver, IAnalysisInterpreter interpreter) {
         var signals = new IExploitSignalsSource() {
             public Map<String, com.smartsca.domain.Evidence<com.smartsca.domain.vulnerability.ClsVulnerability.Epss>> epss(Set<String> cves) { return Map.of(); }
             public Map<String, com.smartsca.domain.Evidence<Boolean>> kev(Set<String> cves) { return Map.of(); }
         };
         var enrichment = new ServicioEnrichAnalysis(components -> new IVulnerabilitySource.Result(Map.of(), Map.of(), Map.of()), signals);
-        return new ServicioRunAnalysis(repository, resolver, enrichment, interpreter, sbom, 1, Map.of("maven", "test"));
+        return new ServicioRunAnalysis(repository, resolver, enrichment, interpreter, 1, Map.of("maven", "test"));
     }
     private void await(BooleanSupplier condition) {
         assertTimeoutPreemptively(Duration.ofSeconds(5), () -> { while (!condition.getAsBoolean()) Thread.sleep(10); });
@@ -110,36 +107,31 @@ class AnalysisWorkerTests {
             assertSame(repository.attempts.get(0), repository.attempts.get(1));
             assertSame(repository.attempts.get(0), repository.attempts.get(2));
             assertSame(repository.attempts.get(0), repository.get(first).orElseThrow());
-            assertNotNull(repository.artifactAttempts.get(0));
-            assertSame(repository.artifactAttempts.get(0), repository.artifactAttempts.get(1));
-            assertSame(repository.artifactAttempts.get(0), repository.artifactAttempts.get(2));
-            assertSame(repository.artifactAttempts.get(0), repository.readSbom(first).orElseThrow());
+            assertTrue(repository.artifactAttempts.stream().allMatch(Objects::isNull));
+            assertTrue(repository.readSbom(first).isEmpty());
             assertEquals(2, resolutions.get());
             assertEquals(4, repository.attempts.size());
         }
     }
-    @Test void sbomValidationFailureKeepsTheResolvedResultsAndReleasesTheSlot() {
+    @Test void resolvedGraphsAreFinishedWithoutGeneratingAnArtifact() {
         var repository = new MemoryRepository();
-        UUID first = repository.enqueue(), second = repository.enqueue();
-        try (var worker = worker(repository, (project, configuration) -> GRAPH, (analysis, graph) -> {
-            throw new IllegalArgumentException("invalid schema with internal path not disclosed");
-        })) {
+        UUID id = repository.enqueue();
+        try (var worker = worker(repository, (project, configuration) -> GRAPH)) {
             worker.runPending(1);
-            await(() -> repository.get(first).orElseThrow().status() == AnalysisStatus.FINALIZADO);
-            var result = repository.get(first).orElseThrow();
+            await(() -> repository.get(id).orElseThrow().status() == AnalysisStatus.FINALIZADO);
+            var result = repository.get(id).orElseThrow();
             assertEquals(GRAPH, result.dependencyGraph());
-            assertNotNull(result.vulnerabilitySnapshot()); assertNull(result.healthAssessments()); assertNull(result.riskSnapshot());
-            assertTrue(result.diagnostics().stream().anyMatch(value -> value.startsWith("SBOM no disponible:")));
-            assertFalse(result.diagnostics().toString().contains("internal path"));
-            assertTrue(repository.readSbom(first).isEmpty());
-            await(() -> { worker.runPending(1); return repository.get(second).orElseThrow().status() == AnalysisStatus.FINALIZADO; });
+            assertNotNull(result.vulnerabilitySnapshot());
+            assertTrue(result.diagnostics().stream().noneMatch(value -> value.contains("SBOM")));
+            assertTrue(repository.artifacts.isEmpty());
+            assertTrue(repository.artifactAttempts.stream().allMatch(Objects::isNull));
         }
     }
     @Test void interpretationIsRetainedAcrossStorageRetriesWithoutRepeatingTheProvider() {
         var repository = new MemoryRepository(); UUID id = repository.enqueue();
         repository.failingWrites.set(2); var calls = new AtomicInteger();
         try (var worker = worker(repository, (project, configuration) -> GRAPH,
-                new com.smartsca.adapter.outbound.sbom.ICycloneDxSbomExporter(), dossier -> {
+                dossier -> {
                     calls.incrementAndGet(); return InterpretationTests.reference(dossier);
                 })) {
             worker.runPending(1); await(() -> repository.attempts.size() == 1);

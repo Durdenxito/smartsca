@@ -2,7 +2,6 @@ package com.smartsca;
 
 import com.smartsca.application.port.outbound.*;
 import com.smartsca.domain.analysis.*;
-import com.smartsca.adapter.outbound.sbom.ICycloneDxSbomExporter;
 import java.net.*;
 import java.net.http.*;
 import java.nio.file.Path;
@@ -102,11 +101,11 @@ class AccountSecurityTests {
             var running = repository.claimNextPending().orElseThrow();
             while (!running.id().equals(id)) { repository.finish(running.finished(AnalysisStatus.FALLIDO, "TEST", List.of(), Map.of(), null, null, null, null)); running = repository.claimNextPending().orElseThrow(); }
             var graph = VulnerabilityEnrichmentTests.graph();
-            repository.finish(running.finished(AnalysisStatus.PARCIAL, "TEST", List.of(), Map.of(), graph, null, null, null), new ICycloneDxSbomExporter().generateAndValidate(running, graph));
+            repository.finish(running.finished(AnalysisStatus.PARCIAL, "TEST", List.of(), Map.of(), graph, null, null, null));
             assertEquals(aliceId, new JdbcTemplate(server.getBean(javax.sql.DataSource.class)).queryForObject("select owner_id from analyses where id=?", UUID.class, id));
             legacy = UUID.randomUUID();
             repository.save(new ClsAnalysis(legacy, running.project(), running.configuration(), AnalysisStatus.PARCIAL, "LEGACY", Instant.now(), null, Instant.now(), "legacy", List.of(), Map.of(), graph, null, null, null));
-            for (String suffix : List.of("", "/status", "/resolution", "/sources", "/inventory", "/components", "/graph?module=.", "/routes?purl=" + VulnerabilityEnrichmentTests.A.purl(), "/export", "/sbom/status", "/sbom")) {
+            for (String suffix : List.of("", "/status", "/resolution", "/sources", "/inventory", "/components", "/graph?module=.", "/routes?purl=" + VulnerabilityEnrichmentTests.A.purl(), "/export")) {
                 assertEquals(200, alice.call(server, "/api/analyses/" + id + suffix, null).statusCode(), suffix);
                 var foreign = bob.call(server, "/api/analyses/" + id + suffix, null);
                 assertEquals(404, foreign.statusCode(), suffix + ":" + foreign.body());
@@ -120,7 +119,7 @@ class AccountSecurityTests {
             assertEquals(0, json.readTree(bob.call(server, "/api/analyses?projectId=" + projectId, null).body()).path("items").size());
         }
         try (var restarted = start()) {
-            assertEquals(200, alice.call(restarted, "/api/analyses/" + id + "/sbom", null).statusCode());
+            assertEquals(200, alice.call(restarted, "/api/analyses/" + id + "/export", null).statusCode());
             assertEquals(404, bob.call(restarted, "/api/analyses/" + id + "/export", null).statusCode());
             assertEquals(404, alice.call(restarted, "/api/analyses/" + legacy, null).statusCode());
             assertEquals(11, json.readTree(alice.call(restarted, "/api/projects", null).body()).path("projects").size());

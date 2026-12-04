@@ -21,7 +21,7 @@ const evidence = <T>(value: T) => ({
 });
 
 /** Explicit synthetic API responses for renderer/navigation tests; backend aggregation has PostgreSQL tests. */
-export async function mockWorkspace(page: Page, python = false) {
+export async function mockWorkspace(page: Page, python = false, transformVulnerability = (value: Vulnerability) => value) {
   const requests: string[] = [];
   const component = (name: string): Component => ({
     purl: python ? `pkg:pypi/${name}@1.0` : `pkg:maven/demo/${name}@1.0`,
@@ -258,7 +258,7 @@ export async function mockWorkspace(page: Page, python = false) {
           i.component.purl === p.get('component') && i.vulnerabilityId === p.get('vulnerability'),
       );
       return item
-        ? route.fulfill({ json: { finding: item, vulnerability: vulnerability(item) } })
+        ? route.fulfill({ json: { finding: item, vulnerability: transformVulnerability(vulnerability(item)) } })
         : route.fulfill({ status: 404, json: { detail: 'Hallazgo no encontrado' } });
     }
     if (suffix === '/resolution')
@@ -309,8 +309,6 @@ export async function mockWorkspace(page: Page, python = false) {
           },
         },
       });
-    if (suffix === '/sbom/status')
-      return route.fulfill({ json: { available: false, diagnostic: 'Sin SBOM de referencia' } });
     return route.continue();
   });
   return { requests, libraries, root, findings, graph };

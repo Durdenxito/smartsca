@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Objects;
 
-/** Validated JSON bytes and their integrity metadata, stored apart from the analysis response. */
+/** Compatibility mapping for historical artifacts; no longer generated or exposed by the application. */
 public record AnalysisArtifact(String schemaVersion, Instant generatedAt, String sha256, String content) {
     public static final int MAX_BYTES = 16 * 1024 * 1024;
     public AnalysisArtifact {

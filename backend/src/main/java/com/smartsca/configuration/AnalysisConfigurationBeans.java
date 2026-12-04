@@ -35,7 +35,6 @@ public class AnalysisConfigurationBeans {
         return new ServicioStartAnalysis(projects, analyses, version == null ? "development" : version, user);
     }
     @Bean ServicioQueryAnalysis queryAnalysis(IAnalysisRepository analyses, ICurrentUser user) { return new ServicioQueryAnalysis(analyses, user); }
-    @Bean ISbomExporter sbomExporter() { return new com.smartsca.adapter.outbound.sbom.ICycloneDxSbomExporter(); }
     @Bean IExportAnalysisUseCase exportAnalysis(IAnalysisRepository analyses, ICurrentUser user) { return new ServicioExportAnalysis(analyses, user); }
     @Bean IDependencyResolver dependencyResolver(IProjectSource projects,
                                                 @Value("${smartsca.maven.timeout-seconds:180}") long seconds) {
@@ -63,9 +62,9 @@ public class AnalysisConfigurationBeans {
         return new com.smartsca.adapter.outbound.ai.IUnconfiguredAnalysisInterpreter();
     }
     @Bean(destroyMethod = "close") ServicioRunAnalysis runAnalysis(IAnalysisRepository analyses, IDependencyResolver resolver, ServicioEnrichAnalysis enrichment,
-                                                               IAnalysisInterpreter interpreter, ISbomExporter sbom,
+                                                               IAnalysisInterpreter interpreter,
                                                                @Value("${smartsca.worker.concurrency:1}") int concurrency) {
-        return new ServicioRunAnalysis(analyses, resolver, enrichment, interpreter, sbom, concurrency, IMavenDependencyResolver.VERSIONS);
+        return new ServicioRunAnalysis(analyses, resolver, enrichment, interpreter, concurrency, IMavenDependencyResolver.VERSIONS);
     }
     @Bean @ConditionalOnProperty(name = "smartsca.worker.enabled", havingValue = "true", matchIfMissing = true)
     IAnalysisWorker worker(IRunPendingAnalysesUseCase useCase, @Value("${smartsca.records.reconcile-enabled:false}") boolean reconcileEnabled) {

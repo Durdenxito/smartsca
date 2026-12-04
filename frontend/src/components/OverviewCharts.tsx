@@ -30,7 +30,7 @@ export default function OverviewCharts() {
     value,
     fill: colors[key],
   }));
-  const python = m.ecosystem === 'pypi';
+  const python = m.ecosystem === 'pypi' && m.direct == null;
   const distribution = python
     ? [{ name: 'Declaradas', value: m.dependencies ?? 0, fill: '#58d6aa', direct: null }]
     : [

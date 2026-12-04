@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -32,35 +32,31 @@ test('@uat CU-PY-01 imports pinned Python dependencies and preserves inventory, 
     await page.getByRole('button', { name: 'Importar proyecto', exact: true }).click();
     await expect(page.getByRole('checkbox', { name: 'runtime', exact: true })).toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'compile', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Revisar configuración', exact: true }).click();
     await page.getByRole('button', { name: 'Registrar análisis', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Finalizado' })).toBeVisible({
-      timeout: 30000,
+      timeout: 120000,
     });
     const id = page.url().split('#analysis/')[1];
-    await expect(page.getByRole('heading', { name: 'Requisitos declarados' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Composición de dependencias' })).toBeVisible();
     await page.getByRole('link', { name: 'Dependencias', exact: true }).click();
-    await expect(page.locator('.dependency-rows>li')).toHaveCount(2);
-    await expect(page.locator('.dependency-rows')).toContainText('Declarada');
+    await expect.poll(() => page.locator('.dependency-rows>li').count()).toBeGreaterThan(2);
+    await expect(page.locator('.dependency-rows')).toContainText('Transitiva');
+    await expect(page.locator('.dependency-rows')).toContainText('Directa');
     await page
       .getByRole('navigation', { name: 'Navegación principal' })
       .getByRole('link', { name: 'Grafo', exact: true })
       .click();
     await expect(page.getByLabel('Grafo interactivo de dependencias')).toBeVisible();
-    await expect(page.getByText(/No se incluyen relaciones transitivas inferidas/)).toBeVisible();
+    await expect(page.getByText(/No se incluyen relaciones transitivas inferidas/)).toHaveCount(0);
     await page.getByRole('link', { name: 'Panorama', exact: true }).click();
-    const event = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Descargar SBOM CycloneDX JSON', exact: true }).click();
-    const sbom = JSON.parse(await readFile((await (await event).path())!, 'utf8'));
-    expect(sbom.components.some((c: { purl: string }) => c.purl === 'pkg:pypi/flask@2.2.0')).toBe(
-      true,
-    );
     const exported = await (await request.get('/api/analyses/' + id + '/export')).json();
     expect(exported.analysis.project.ecosystem).toBe('pypi');
+    expect(exported.analysis.configuration.environmentId).toBe('python-pip-3.12-v1');
+    expect(exported.analysis.environmentVersions.inventoryMethod).toBe('python-pip-3.12-v1');
     expect(exported.limitations.join(' ')).toContain('transitivas');
     await page.getByRole('link', { name: 'Ejecuciones', exact: true }).click();
     await page.locator(`a[href="#analysis/${id}"]`).click();
-    await expect(page.getByRole('heading', { name: 'Requisitos declarados' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Composición de dependencias' })).toBeVisible();
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

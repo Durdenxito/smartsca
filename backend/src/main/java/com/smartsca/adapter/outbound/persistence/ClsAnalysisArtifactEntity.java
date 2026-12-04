@@ -5,7 +5,7 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
 
-/** One immutable validated SBOM per analysis, committed with the terminal result. */
+/** Historical artifact table mapping retained without rewriting existing databases. */
 @Entity @Table(name = "analysis_artifacts")
 public class ClsAnalysisArtifactEntity {
     @Id @Column(name = "analysis_id") UUID analysisId;

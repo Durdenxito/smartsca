@@ -18,7 +18,6 @@ test('@uat CU-JAVA-01 imports a real ZIP, confirms its configuration and explore
     await page.getByLabel('Archivo ZIP del proyecto').setInputFiles(zip);
     await page.getByRole('button', { name: 'Importar proyecto', exact: true }).click();
     await expect(page.getByRole('status')).toContainText('Proyecto importado:');
-    await page.getByRole('button', { name: 'Revisar configuración', exact: true }).click();
     await page.getByRole('button', { name: 'Registrar análisis', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Finalizado' })).toBeVisible({
       timeout: 120000,

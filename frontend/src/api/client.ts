@@ -245,6 +245,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
 }
 
 export interface Account {
+  role?: 'USER' | 'TECHNICAL';
   id: string;
   username: string | null;
   displayName: string;

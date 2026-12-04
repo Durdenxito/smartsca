@@ -70,6 +70,8 @@ jobs:
           node-version: '24'
       - name: Construir entorno Maven aislado
         run: docker build -t smartsca-maven:3.9.9-jdk21-plugin3.11.0 infra/analysis
+      - name: Construir entorno Python aislado
+        run: docker build -t smartsca-python:3.12-pip26.3 infra/python
       - name: Preparar herramientas de interfaz
         working-directory: frontend
         run: |

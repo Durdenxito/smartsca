@@ -1,4 +1,4 @@
-# proyecto-formatos-01
+# Instrucciones
 
 ## Ejecutar el paquete con Docker
 
@@ -13,7 +13,7 @@ En Linux/macOS usar export POSTGRES_PASSWORD='clave-propia' antes del mismo coma
 
 PostgreSQL no publica puertos. Sus datos, las importaciones y la caché del motor Docker usan volúmenes persistentes. docker compose -p smartsca-portable -f infra/portable/compose.yml down detiene el entorno conservándolos; añadir --volumes los elimina. El paquete inicia una base nueva; no incluye cuentas, contraseñas ni proyectos privados del equipo original.
 
-El servicio engine usa Docker-in-Docker privilegiado para resolver Maven en contenedores aislados, sin montar el socket Docker del equipo. Su API usa un socket Unix compartido únicamente con backend y prepare; no abre un listener TCP ni comparte ese socket con los trabajos de análisis. Ejecutar en una máquina local de confianza; no es una configuración de producción ni para un host compartido con usuarios no confiables. La interfaz se publica solo en localhost y usa HTTP local. Las consultas OSV/EPSS/KEV y las descargas de dependencias requieren Internet. Python conserva su alcance de requisitos declarados. El empaquetado Docker compila con tests omitidos; las verificaciones se ejecutan por separado.
+El servicio engine usa Docker-in-Docker privilegiado para resolver Maven y Python en contenedores aislados, sin montar el socket Docker del equipo. Su API usa un socket Unix compartido únicamente con backend y prepare; no abre un listener TCP ni comparte ese socket con los trabajos de análisis. Ejecutar en una máquina local de confianza; no es una configuración de producción ni para un host compartido con usuarios no confiables. La interfaz se publica solo en localhost y usa HTTP local. Las consultas OSV/EPSS/KEV y las descargas de dependencias requieren Internet. Python resuelve versiones exactas de requirements.txt y sus dependencias transitivas para Python 3.12/Linux mediante wheels de PyPI. No instala ni ejecuta el proyecto; no admite sdists, rangos, extras o marcadores en el manifiesto. Los análisis históricos declarados se conservan sin recalcular. El empaquetado Docker compila con tests omitidos; las verificaciones se ejecutan por separado.
 
 Para producir otra entrega desde una copia Git: `python scripts/package_source.py --output build/smartsca-source.zip`. Exporta exclusivamente el commit actual, conserva permisos de ejecución y rechaza archivos de datos privados o compilaciones. El ZIP resultante no incluye historia Git, dependencias descargadas ni imágenes Docker; se descargan al construir. El archivo de salida debe ser nuevo.
 
@@ -29,6 +29,20 @@ Para producir otra entrega desde una copia Git: `python scripts/package_source.p
 Semgrep contempla push, pull request y ejecución manual según sus filtros de rutas. Snyk y SonarQube se limitan a main y ejecución manual; tener el workflow no implica que el servicio remoto esté configurado o que un análisis haya pasado. Los reportes de calidad se conservan 90 días y los de pruebas 30 días.
 
 Las pruebas backend están en backend/src/test/java; los perfiles unit/integration/system/mutation en backend/pom.xml. PIT cubre PinnedRequirements, PackageEcosystem y CvssBase. Las pruebas Playwright están en frontend/tests, con proyectos ui y acceptance; los casos de aceptación usan @uat y frontend/acceptance-criteria.json. La aceptación humana sigue siendo una revisión aparte. Los resultados de una corrida deben leerse con su commit y alcance, sin atribuir un resultado histórico al código actual.
+
+## Telemetría técnica
+
+El módulo Telemetría muestra agregados globales de análisis, actividad diaria de 30 días en UTC, tiempos, errores HTTP y memoria del backend. Las métricas HTTP corresponden al proceso actual y se reinician al reiniciarlo. No muestra cuentas, URLs de repositorios, solicitudes ni registros privados.
+
+El registro público siempre crea cuentas `USER`. Un operador de la base puede asignar `TECHNICAL` a una cuenta local existente; no hay promoción desde la aplicación. Conectar a PostgreSQL y ejecutar, sustituyendo el usuario:
+
+```sql
+UPDATE user_accounts SET account_role = 'TECHNICAL' WHERE username = 'usuario_tecnico';
+```
+
+Comprobar que se actualizó exactamente una fila e iniciar sesión nuevamente. Para revocar, asignar `USER`: el servidor comprueba la revocación en cada lectura, incluso con una sesión anterior. El rol técnico no otorga acceso a los análisis de otros propietarios.
+
+Para ejecutar el backend fuera de Compose, construir también `docker build -t smartsca-python:3.12-pip26.3 infra/python`.
 
 <!-- smartsca:generated:start -->
 ## SmartSCA — documentación generada

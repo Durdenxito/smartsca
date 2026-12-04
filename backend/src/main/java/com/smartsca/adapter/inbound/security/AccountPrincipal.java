@@ -7,7 +7,7 @@ import org.springframework.security.core.userdetails.User;
 public final class AccountPrincipal extends User {
     private final ClsAccount account;
     public AccountPrincipal(ClsAccount account, String hash) {
-        super(account.username(), hash, java.util.List.of()); this.account = account;
+        super(account.username(), hash, java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_" + account.role().name()))); this.account = account;
     }
     public ClsAccount account() { return account; }
 }

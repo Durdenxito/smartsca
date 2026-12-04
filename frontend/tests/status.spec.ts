@@ -12,7 +12,6 @@ test('metrics failure leaves independent saved evidence and downloads available'
     route.fulfill({ json: { schemaVersion: '2.0' } }),
   );
   await page.goto(`/#analysis/${workspaceId}`);
-  await expect(page.getByText('Sin SBOM de referencia')).toBeVisible();
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Descargar análisis JSON', exact: true }).click();
   await downloaded;
@@ -20,7 +19,6 @@ test('metrics failure leaves independent saved evidence and downloads available'
   await expect(
     page.getByRole('button', { name: 'Descargar análisis JSON', exact: true }),
   ).toBeEnabled();
-  await expect(page.getByText('Sin SBOM de referencia', { exact: false })).toBeVisible();
   await page.getByText('Explorar evidencias', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Evidencias', exact: true })).toBeVisible();
   expect(data.requests.some((url) => url.endsWith('/sources'))).toBe(true);

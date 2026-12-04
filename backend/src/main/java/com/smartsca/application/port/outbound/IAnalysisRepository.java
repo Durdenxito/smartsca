@@ -46,7 +46,7 @@ public interface IAnalysisRepository {
     void updateStep(UUID analysisId, String step);
     /** Store a running job's result; retries leave an existing terminal result unchanged. */
     default void finish(ClsAnalysis analysis) { finish(analysis, null); }
-    /** Atomically store the terminal snapshot and its optional validated SBOM. */
+    /** Legacy artifact compatibility only; new analyses use finish(analysis) without an artifact. */
     void finish(ClsAnalysis analysis, AnalysisArtifact sbom);
     Optional<AnalysisArtifact> readSbom(UUID analysisId);
     Optional<AnalysisArtifact> readSbom(UUID analysisId, UUID owner);

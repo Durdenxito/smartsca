@@ -12,9 +12,10 @@ export default function EvidencePanel({ item, close }: { item: FindingItem; clos
     component: item.component.purl,
     vulnerability: item.vulnerabilityId,
   });
-  const result = useRemote<{ finding: FindingItem; vulnerability: Vulnerability }>(
-    `/analyses/${encodeURIComponent(id)}/finding?${query}`,
-  );
+  const result = useRemote<{
+    finding: FindingItem;
+    vulnerability: Vulnerability;
+  }>(`/analyses/${encodeURIComponent(id)}/finding?${query}`);
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const element = dialog.current!;
@@ -44,11 +45,13 @@ export default function EvidencePanel({ item, close }: { item: FindingItem; clos
         </button>
       </div>
       <div className="drawer-body">
-        <span className={`severity-badge ${item.severity}`}>
-          {severityLabels[item.severity]} {item.cvss ?? ''}
-        </span>
+        {item.cvss != null && (
+          <span className={`severity-badge ${item.severity}`}>
+            {severityLabels[item.severity]} {item.cvss}
+          </span>
+        )}
         <h2 id="evidence-panel-title">{item.vulnerabilityId}</h2>
-        <p>{item.title}</p>
+        {item.title.trim() && <p>{item.title}</p>}
         <div className="drawer-component">
           <strong>{item.component.name}</strong>
           <code>{item.component.version}</code>
@@ -57,36 +60,38 @@ export default function EvidencePanel({ item, close }: { item: FindingItem; clos
             <ArrowUpRight />
           </a>
         </div>
-        <section className="fix-summary">
-          <h3>Correcciones publicadas</h3>
-          {item.fixedVersions.length ? (
-            <>
-              <div className="version-chips">
-                {item.fixedVersions.map((v) => (
-                  <code key={v}>{v}</code>
-                ))}
-              </div>
+        {item.fixedVersions.length > 0 && (
+          <section className="fix-summary">
+            <h3>Correcciones publicadas</h3>
+            <div className="version-chips">
+              {item.fixedVersions.map((v) => (
+                <code key={v}>{v}</code>
+              ))}
+            </div>
+            <details>
+              <summary>Compatibilidad</summary>
               <p>La publicación de una corrección no garantiza compatibilidad con tu proyecto.</p>
-            </>
-          ) : (
-            <p>No se obtuvo una versión de corrección para este paquete.</p>
-          )}
-        </section>
-        <section>
-          <h3>Contextos guardados</h3>
-          <ul className="context-chips">
-            {item.contexts.map((c, i) => (
-              <li key={i}>
-                {c.module} · {c.scope} ·{' '}
-                {item.component.ecosystem === 'pypi'
-                  ? 'Declarada'
-                  : c.direct
-                    ? 'Directa'
-                    : 'Transitiva'}
-              </li>
-            ))}
-          </ul>
-        </section>
+            </details>
+          </section>
+        )}
+        {item.contexts.length > 0 && (
+          <section>
+            <h3>Contextos guardados</h3>
+            <ul className="context-chips">
+              {item.contexts.map((c, i) => (
+                <li key={i}>
+                  {c.module} · {c.scope} ·{' '}
+                  {item.component.ecosystem === 'pypi' &&
+                  item.component.metadata.inventoryMethod !== 'python-pip-3.12-v1'
+                    ? 'Declarada'
+                    : c.direct
+                      ? 'Directa'
+                      : 'Transitiva'}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <DataState error={result.error} retry={result.reload} loading={!result.data} />
         {result.data && (
           <Suspense fallback={<LoadingSkeleton label="Abriendo detalle…" />}>

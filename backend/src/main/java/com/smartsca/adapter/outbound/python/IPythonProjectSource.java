@@ -33,8 +33,8 @@ public final class IPythonProjectSource implements IProjectSource {
     }
     @Override public ClsProject validate(String id, AnalysisConfiguration configuration) {
         if (!configuration.modules().equals(Set.of(".")) || !configuration.profiles().isEmpty()
-            || !configuration.scopes().equals(Set.of("runtime")) || !configuration.environmentId().equals("python-declared-v1"))
-            throw new IllegalArgumentException("Python admite dependencias declaradas, módulo raíz y alcance runtime, sin perfiles.");
+            || !configuration.scopes().equals(Set.of("runtime")) || !Set.of("python-declared-v1", IPipDependencyResolver.ENVIRONMENT).contains(configuration.environmentId()))
+            throw new IllegalArgumentException("Python requiere módulo raíz y alcance runtime, sin perfiles, en un entorno Python admitido.");
         return new ClsProject(id, "Python · " + id, "catalog:" + id, fingerprint(manifest(id)), Set.of("."), Set.of(), "pypi");
     }
     @Override public void snapshot(ClsProject expected, AnalysisConfiguration configuration, Path destination) {

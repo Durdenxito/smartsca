@@ -3,7 +3,6 @@ package com.smartsca.application.service;
 import com.smartsca.application.port.inbound.IExportAnalysisUseCase;
 import com.smartsca.application.port.outbound.IAnalysisRepository;
 import com.smartsca.application.port.outbound.ICurrentUser;
-import com.smartsca.domain.analysis.AnalysisArtifact;
 import com.smartsca.domain.Evidence;
 import com.smartsca.domain.EvidenceStatus;
 import com.smartsca.domain.health.HealthAssessment;
@@ -42,7 +41,7 @@ public final class ServicioExportAnalysis implements IExportAnalysisUseCase {
                 "La interpretación utiliza solo las evidencias guardadas y declara su alcance. La ausencia de una fuente no equivale a un valor cero.",
                 "Alcanzabilidad y compatibilidad no analizadas; cero hallazgos no acredita seguridad.",
                 "Las fuentes de salud y la puntuación propia se retiraron del flujo nuevo; los registros históricos se conservan.",
-                analysis.project().ecosystem().equals("pypi") ? "Python: sólo dependencias declaradas en requirements.txt; relaciones transitivas e instalación no verificadas." : "Consultar y exportar no ejecuta IA ni proveedores."));
+                inventoryLimitation(analysis)));
         }
         var assessments = new HashMap<Finding, RiskAssessment>();
         if (risk != null) risk.assessments().forEach(value -> assessments.put(value.finding(), value));
@@ -75,16 +74,11 @@ public final class ServicioExportAnalysis implements IExportAnalysisUseCase {
             "Fechas, fallos y antigüedad son los de la instantánea; no se consultan proveedores ni se reevalúa su vigencia al exportar.",
             "Las secciones guardadas pueden contener evidencias parciales o fallidas. Las secciones no obtenidas y las señales desconocidas conservan null y su estado; no se sustituyen por cero."));
     }
+    private static String inventoryLimitation(com.smartsca.domain.analysis.ClsAnalysis analysis) {
+        if (!analysis.project().ecosystem().equals("pypi")) return "Consultar y exportar no ejecuta IA ni proveedores.";
+        if (analysis.configuration().resolvesPythonDependencies())
+            return "Python: dependencias directas y transitivas resueltas con wheels para Python 3.12/Linux; instalación y funcionamiento no verificados.";
+        return "Python: sólo dependencias declaradas en requirements.txt; relaciones transitivas e instalación no verificadas.";
+    }
     private static boolean available(Evidence<?> evidence) { return evidence != null && evidence.status() == EvidenceStatus.DISPONIBLE; }
-    private Optional<AnalysisArtifact> saved(UUID id) {
-        var status = analyses.readStatus(id, user.id()).orElseThrow(NoSuchElementException::new);
-        if (status.finishedAt() == null || !status.graphAvailable()) return Optional.empty();
-        try { return analyses.readSbom(id, user.id()); }
-        catch (IllegalArgumentException error) { return Optional.empty(); }
-    }
-    @Override public SbomStatus sbomStatus(UUID id) {
-        return saved(id).map(value -> new SbomStatus(true, value.schemaVersion(), value.generatedAt(), value.sha256(), null))
-            .orElseGet(() -> new SbomStatus(false, null, null, null, new ArtifactUnavailableException().getMessage()));
-    }
-    @Override public AnalysisArtifact downloadSbom(UUID id) { return saved(id).orElseThrow(ArtifactUnavailableException::new); }
 }

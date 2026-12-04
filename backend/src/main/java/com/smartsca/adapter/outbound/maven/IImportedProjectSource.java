@@ -63,7 +63,8 @@ public final class IImportedProjectSource implements IProjectSource {
         catch (IOException error) { throw new ImportStorageException(); }
     }
     private AnalysisConfiguration defaultsFor(String id) {
-        return pythonImport(id) ? com.smartsca.adapter.outbound.python.IPythonProjectSource.defaults() : AnalysisConfiguration.defaults();
+        return pythonImport(id) ? new AnalysisConfiguration(Set.of("."), Set.of(), Set.of("runtime"),
+            com.smartsca.adapter.outbound.python.IPipDependencyResolver.ENVIRONMENT, null) : AnalysisConfiguration.defaults();
     }
     @Override public AnalysisConfiguration defaultConfiguration(String id, UUID owner) {
         Objects.requireNonNull(owner);

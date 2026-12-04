@@ -4,7 +4,6 @@ import com.smartsca.adapter.outbound.*;
 import com.smartsca.adapter.outbound.maven.IImportedProjectSource;
 import com.smartsca.adapter.outbound.python.*;
 import com.smartsca.adapter.outbound.osv.IOsvApiAdapter;
-import com.smartsca.adapter.outbound.sbom.ICycloneDxSbomExporter;
 import com.smartsca.application.port.outbound.*;
 import com.smartsca.application.service.*;
 import com.smartsca.domain.analysis.*;
@@ -58,7 +57,7 @@ class PythonPipelineTests {
         var valid = source.importZip(new ByteArrayInputStream(ProjectImportTests.archive(Map.of("requirements.txt", "requests==2.31.0"))), "two.zip", owner);
         Files.writeString(storage.resolve(broken.id()).resolve("requirements.txt"), "invalid>=1");
         var defaults = source.defaultConfiguration(valid.id(), owner);
-        assertEquals("python-declared-v1", defaults.environmentId());
+        assertEquals("python-pip-3.12-v1", defaults.environmentId());
         assertEquals("pypi", source.validate(valid.id(), defaults, owner).ecosystem());
         assertEquals(AnalysisConfiguration.defaults(), source.defaultConfiguration("maven-basic", owner));
         var repository = mock(IAnalysisRepository.class);
@@ -102,7 +101,7 @@ class PythonPipelineTests {
             assertEquals(1, new IPythonDependencyResolver(source).resolve(project, IPythonProjectSource.defaults()).edges().size());
         } finally { http.stop(0); }
     }
-    @Test void realOsvHttpUsesPyPiAndFeedsCorrelatedEvidenceAndValidatedSbom() throws Exception {
+    @Test void realOsvHttpUsesPyPiAndFeedsCorrelatedEvidence() throws Exception {
         Path folder = Files.createDirectories(root.resolve("python-demo"));
         Files.writeString(folder.resolve("requirements.txt"), "Flask==2.2.0");
         var source = new IPythonProjectSource(root);
@@ -136,13 +135,6 @@ class PythonPipelineTests {
             assertTrue(dossier.limitations().stream().anyMatch(s -> s.contains("transitivas")));
             assertTrue(PackageEcosystem.matches(graph.components().get("pkg:pypi/flask@2.2.0"), "PyPI", "Flask"));
             assertFalse(PackageEcosystem.matches(graph.components().get("pkg:pypi/flask@2.2.0"), "Maven", "flask"));
-            var exporter = new ICycloneDxSbomExporter();
-            var artifact = exporter.generateAndValidate(analysis, graph);
-            exporter.validate(analysis, graph, artifact.content());
-            assertTrue(artifact.content().contains("pkg:pypi/flask@2.2.0"));
-            assertTrue(artifact.content().contains("declared dependencies only"));
-            String tampered = artifact.content().replace("2.2.0", "9.9.9");
-            assertThrows(IllegalArgumentException.class, () -> exporter.validate(analysis, graph, tampered));
         } finally { http.stop(0); }
     }
 }

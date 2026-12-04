@@ -11,6 +11,8 @@ public final class IPythonDependencyResolver implements IDependencyResolver {
     private final IProjectSource source;
     public IPythonDependencyResolver(IProjectSource source) { this.source = source; }
     @Override public DependencyGraph resolve(ClsProject project, AnalysisConfiguration configuration) {
+        if (configuration.environmentId().equals(IPipDependencyResolver.ENVIRONMENT))
+            return new IPipDependencyResolver(source).resolve(project, configuration);
         if (!project.ecosystem().equals("pypi")) throw new IllegalArgumentException("Resolver Python requiere proyecto PyPI.");
         Path temporary = null;
         try {

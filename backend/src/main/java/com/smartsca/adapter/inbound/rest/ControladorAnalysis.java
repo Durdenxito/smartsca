@@ -59,14 +59,6 @@ public class ControladorAnalysis {
             .header("Content-Disposition", "attachment; filename=\"smartsca-" + id + "-analysis-v" + (result.schemaVersion().equals("2.0") ? "2" : "1") + ".json\"")
             .header("X-Content-Type-Options", "nosniff").header("Cache-Control", "no-store").body(result);
     }
-    @GetMapping("/analyses/{id}/sbom/status") public IExportAnalysisUseCase.SbomStatus sbomStatus(@PathVariable UUID id) { return exports.sbomStatus(id); }
-    @GetMapping("/analyses/{id}/sbom") public ResponseEntity<byte[]> sbom(@PathVariable UUID id) {
-        var artifact = exports.downloadSbom(id);
-        return ResponseEntity.ok().header("Content-Type", "application/vnd.cyclonedx+json")
-            .header("Content-Disposition", "attachment; filename=\"smartsca-" + id + "-cyclonedx-1.6.json\"")
-            .header("X-Content-Type-Options", "nosniff").header("Cache-Control", "no-store")
-            .body(artifact.content().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-    }
     @GetMapping("/analyses") public IListAnalysesUseCase.Page list(
             @RequestParam(required = false) String projectId, @RequestParam(required = false) AnalysisStatus status,
             @RequestParam(defaultValue = "0") int offset) { return history.list(projectId, status, offset); }

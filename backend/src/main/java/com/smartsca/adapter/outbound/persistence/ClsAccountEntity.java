@@ -13,6 +13,8 @@ public class ClsAccountEntity {
     @Column(name = "password_hash", length = 256) String passwordHash;
     @Column(name = "google_subject", length = 255) String googleSubject;
     @Column(name = "created_at", nullable = false) Instant createdAt;
+    @Enumerated(EnumType.STRING) @Column(name = "account_role", nullable = false, length = 16)
+    com.smartsca.domain.account.AccountRole role = com.smartsca.domain.account.AccountRole.USER;
     protected ClsAccountEntity() { }
-    ClsAccount account() { return new ClsAccount(id, username, displayName, googleSubject == null ? "LOCAL" : "GOOGLE", createdAt); }
+    ClsAccount account() { return new ClsAccount(id, username, displayName, googleSubject == null ? "LOCAL" : "GOOGLE", createdAt, role); }
 }

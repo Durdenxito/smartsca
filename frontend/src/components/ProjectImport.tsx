@@ -1,13 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError, request, errorMessage, type Project } from '../api/client';
-import {
-  FolderGit2,
-  GitBranch,
-  FileArchive,
-  ArrowDownToLine,
-  LoaderCircle,
-  CircleCheck,
-} from 'lucide-react';
+import GithubIcon from './GithubIcon';
+import { FileArchive, ArrowDownToLine, LoaderCircle, CircleCheck } from 'lucide-react';
 
 /** The selected source must be imported before registering its analysis. */
 export default function ProjectImport({
@@ -55,15 +49,16 @@ export default function ProjectImport({
         project = await request<Project>('/projects/import/git', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: url.trim(), ...(pomPath ? { pomPath } : {}) }),
+          body: JSON.stringify({
+            url: url.trim(),
+            ...(pomPath ? { pomPath } : {}),
+          }),
         });
       }
       onProjectChange(project);
       setPomPaths([]);
       setPomPath('');
-      setSuccess(
-        `Proyecto importado: ${project.name}. Seleccionado para configurar y registrar el análisis.`,
-      );
+      setSuccess(`Proyecto importado: ${project.name}`);
     } catch (error) {
       if (error instanceof ApiError && error.pomPaths.length) {
         setPomPaths(error.pomPaths);
@@ -80,17 +75,12 @@ export default function ProjectImport({
     }
   }
   return (
-    <section className="analysis-card project-import" aria-labelledby="project-import-title">
-      <h2 id="project-import-title">
-        <span className="section-emblem" aria-hidden="true">
-          <FolderGit2 />
-        </span>
-        Proyecto a analizar
-      </h2>
+    <section className="source-composer" aria-labelledby="project-import-title">
+      <h2 id="project-import-title">Origen del proyecto</h2>
       <form onSubmit={submit}>
         <fieldset disabled={busy || disabled}>
           <legend className="visually-hidden">Origen del proyecto</legend>
-          <div className="import-tabs" role="group" aria-label="Tipo de entrada">
+          <div className="source-selector" role="group" aria-label="Tipo de entrada">
             {['git', 'zip'].map((value) => (
               <button
                 key={value}
@@ -103,12 +93,8 @@ export default function ProjectImport({
                   resetSelection();
                 }}
               >
-                {value === 'git' ? (
-                  <GitBranch aria-hidden="true" />
-                ) : (
-                  <FileArchive aria-hidden="true" />
-                )}
-                {value === 'git' ? 'Repositorio Git' : 'Archivo ZIP'}
+                {value === 'git' ? <GithubIcon /> : <FileArchive aria-hidden="true" />}
+                {value === 'git' ? 'GitHub' : 'Archivo ZIP'}
               </button>
             ))}
           </div>
@@ -133,17 +119,9 @@ export default function ProjectImport({
             </>
           ) : (
             <>
-              <label htmlFor="project-git">Ingresa la URL de tu Git</label>
-              <div className="git-url">
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <path fill="#f06a45" d="m12 1 11 11-11 11L1 12Z" />
-                  <path d="m8 6 8 8M10 8v9" fill="none" stroke="#151d30" strokeWidth="1.8" />
-                  <g fill="#151d30">
-                    <circle cx="10" cy="8" r="2" />
-                    <circle cx="16" cy="14" r="2" />
-                    <circle cx="10" cy="17" r="2" />
-                  </g>
-                </svg>
+              <label htmlFor="project-git">URL del repositorio GitHub</label>
+              <div className="repository-input">
+                <GithubIcon />
                 <input
                   key="git"
                   id="project-git"
@@ -196,7 +174,7 @@ export default function ProjectImport({
               </select>
             </>
           )}
-          <button type="submit">
+          <button type="submit" className="primary import-submit">
             {busy ? (
               <LoaderCircle className="icon-spin" aria-hidden="true" />
             ) : (

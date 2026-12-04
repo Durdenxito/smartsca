@@ -19,7 +19,8 @@ class RequestLoggingTests {
         var capture = new ListAppender<ILoggingEvent>();
         capture.start(); logger.addAppender(capture);
         try {
-            var filter = new IRequestLoggingFilter();
+            var meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            var filter = new IRequestLoggingFilter(meters);
             var request = new MockHttpServletRequest("POST", "/api/auth/login");
             request.setQueryString("password=secret-canary");
             request.setContent("secret-canary".getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -32,6 +33,7 @@ class RequestLoggingTests {
                 ((jakarta.servlet.http.HttpServletResponse) output).setStatus(401);
             });
             assertNotNull(UUID.fromString(response.getHeader("X-Request-ID")));
+            assertEquals(1, meters.get("smartsca.api.requests").tag("outcome", "client_error").timer().count());
             var event = capture.list.getFirst();
             assertEquals(response.getHeader("X-Request-ID"), event.getMDCPropertyMap().get("requestId"));
             assertTrue(event.getFormattedMessage().contains("status=401"));
@@ -41,6 +43,7 @@ class RequestLoggingTests {
             var failingResponse = new MockHttpServletResponse();
             assertThrows(ServletException.class, () -> filter.doFilter(failingRequest, failingResponse,
                 (input, output) -> { throw new ServletException("private-canary"); }));
+            assertEquals(1, meters.get("smartsca.api.requests").tag("outcome", "server_error").timer().count());
             assertTrue(capture.list.getLast().getFormattedMessage().contains("outcome=unhandled status=unknown"));
             assertFalse(capture.list.getLast().getFormattedMessage().contains("private-canary"));
             assertNull(MDC.get("requestId"));

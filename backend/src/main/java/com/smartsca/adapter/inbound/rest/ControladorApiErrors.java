@@ -31,8 +31,6 @@ public class ControladorApiErrors {
     ProblemDetail importStorage(Exception error) { return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, error.getMessage()); }
     @ExceptionHandler(com.smartsca.application.port.outbound.IProjectSource.ImportTooLargeException.class)
     ProblemDetail oversized(Exception error) { return ProblemDetail.forStatusAndDetail(HttpStatus.PAYLOAD_TOO_LARGE, "ZIP demasiado grande: máximo 10 MiB."); }
-    @ExceptionHandler(com.smartsca.application.port.inbound.IExportAnalysisUseCase.ArtifactUnavailableException.class)
-    ProblemDetail artifactUnavailable(Exception error) { return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, error.getMessage()); }
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail invalid(IllegalArgumentException error) { return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, error.getMessage()); }
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentNotValidException.class, MethodArgumentTypeMismatchException.class,

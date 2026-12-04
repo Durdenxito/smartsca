@@ -36,6 +36,7 @@ final class AuthenticatedHttp {
         return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
     UUID owner(ConfigurableApplicationContext server) throws Exception { connect(server); return owner; }
+    void loginAgain(ConfigurableApplicationContext server) throws Exception { connected = null; connect(server); }
     private void connect(ConfigurableApplicationContext server) throws Exception {
         if (base(server).equals(connected)) return;
         if (!registered) {

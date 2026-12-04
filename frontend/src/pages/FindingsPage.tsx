@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Search, ArrowUpRight, SlidersHorizontal } from 'lucide-react';
+import { Search, ArrowUpRight, SlidersHorizontal, Fingerprint, Network } from 'lucide-react';
 import type { FindingItem, FindingPage } from '../api/client';
 import {
   useWorkspace,
@@ -61,10 +61,6 @@ export default function FindingsPage({ id }: { id: string }) {
               </h2>
               {signalView === 'epss' && <span>EPSS ≥ {threshold * 100} %</span>}
             </div>
-            <p className="muted signal-explanation">
-              Cada CVE aparece una sola vez. Consulta sus hallazgos asociados para revisar las
-              evidencias. EPSS conserva el máximo observado por CVE.
-            </p>
             <ul className="signal-finding-list">
               {signals.map((s) => (
                 <li key={s.cve}>
@@ -174,7 +170,7 @@ export default function FindingsPage({ id }: { id: string }) {
                 {key === 'severity'
                   ? severityLabels[value]
                   : key === 'fixed'
-                    ? 'Corrección publicada'
+                    ? value === 'true' ? 'Corrección publicada' : 'Sin corrección registrada'
                     : `${key}: ${value}`}{' '}
                 ×
               </a>
@@ -237,14 +233,20 @@ export default function FindingsPage({ id }: { id: string }) {
                     )}
                   </span>
                   <div className="row-actions">
-                    <button onClick={() => setSelected(item)}>
+                    <button
+                      type="button"
+                      className="row-action row-action-primary"
+                      onClick={() => setSelected(item)}
+                    >
+                      <Fingerprint aria-hidden="true" />
                       Evidencias
-                      <ArrowUpRight />
                     </button>
                     <a
+                      className="row-action row-action-secondary"
                       aria-label={`Ver grafo de ${item.component.name}`}
                       href={href('/graph', { component: item.component.purl })}
                     >
+                      <Network aria-hidden="true" />
                       Grafo
                     </a>
                   </div>

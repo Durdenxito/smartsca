@@ -18,15 +18,15 @@
     {
       "id": "CU-JAVA-01",
       "testFile": "import.spec.ts",
-      "title": "@uat CU-JAVA-01 imports a real ZIP, registers its project and resolves/downloads the same snapshot",
-      "requirements": "RF-14/RF-12",
+      "title": "@uat CU-JAVA-01 imports a real ZIP, confirms its configuration and explores its immutable results",
+      "requirements": "RF-14/RF-13",
       "criterion": "Importación Java, resolución y descarga"
     },
     {
       "id": "CU-PY-01",
       "testFile": "python.spec.ts",
       "title": "@uat CU-PY-01 imports pinned Python dependencies and preserves inventory, graph, exports and history",
-      "requirements": "Python MVP/RF-04/RF-05/RF-12/RF-13",
+      "requirements": "Python MVP/RF-04/RF-05/RF-13",
       "criterion": "Inventario Python, grafo, exportaciones e historial"
     },
     {

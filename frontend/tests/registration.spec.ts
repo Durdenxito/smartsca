@@ -1,8 +1,6 @@
 import { test, expect } from './fixtures';
 
-test('source, manifest, configuration and confirmation form a private reversible flow', async ({
-  page,
-}) => {
+test('source and inline configuration form a private reversible workspace', async ({ page }) => {
   const project = {
     id: 'import-' + 'a'.repeat(32),
     name: 'Proyecto conectado',
@@ -24,14 +22,14 @@ test('source, manifest, configuration and confirmation form a private reversible
     route.fulfill({ status: 201, json: project }),
   );
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Repositorio Git', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'GitHub', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(page.getByRole('button', { name: 'Registrar análisis', exact: true })).toHaveCount(
     0,
   );
-  await page.getByLabel('Ingresa la URL de tu Git').fill('https://github.com/demo/repo');
+  await page.getByLabel('URL del repositorio GitHub').fill('https://github.com/demo/repo');
   await page.getByRole('button', { name: 'Importar proyecto', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Proyecto importado:');
   await page.getByRole('checkbox', { name: 'app', exact: true }).check();
@@ -42,18 +40,14 @@ test('source, manifest, configuration and confirmation form a private reversible
     }),
   ).not.toBeChecked();
   await page.getByRole('checkbox', { name: 'compile', exact: true }).uncheck();
-  await page.getByRole('button', { name: 'Cambiar origen', exact: true }).click();
-  await page.getByLabel('Ingresa la URL de tu Git').fill('https://github.com/demo/next');
-  await expect(page.getByRole('complementary', { name: 'Resumen del análisis' })).not.toContainText(
-    'Proyecto conectado',
+  await page.getByLabel('URL del repositorio GitHub').fill('https://github.com/demo/next');
+  await expect(page.getByRole('button', { name: 'Registrar análisis', exact: true })).toHaveCount(
+    0,
   );
   await page.getByRole('button', { name: 'Importar proyecto', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: 'compile', exact: true })).not.toBeChecked();
-  await page.getByRole('button', { name: 'Revisar configuración', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Listo para analizar' })).toBeVisible();
-  await page.getByRole('button', { name: 'Editar configuración', exact: true }).click();
+  await page.getByText('Perfiles Maven', { exact: true }).click();
   await page.getByRole('checkbox', { name: 'production', exact: true }).check();
-  await page.getByRole('button', { name: 'Revisar configuración', exact: true }).click();
   await page.getByRole('button', { name: 'Registrar análisis', exact: true }).click();
   await expect
     .poll(() => submitted)
@@ -96,9 +90,45 @@ test('no import, missing configuration and unavailable options cannot register a
   await expect(page.getByRole('alert')).toContainText('Opciones no disponibles');
   failed = false;
   await page.getByRole('button', { name: 'Reintentar', exact: true }).click();
-  await expect(page.getByLabel('Ingresa la URL de tu Git')).toBeVisible();
+  await expect(page.getByLabel('URL del repositorio GitHub')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Registrar análisis', exact: true })).toHaveCount(
     0,
   );
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('inline analysis controls stay usable on a narrow screen and invalidate the imported project on source changes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.route('**/api/projects/import/git', (route) =>
+    route.fulfill({
+      status: 201,
+      json: {
+        id: 'import-' + 'c'.repeat(32),
+        name: 'Proyecto de nombre largo para comprobar la distribución móvil',
+        sourceReference: 'git+https://github.com/demo/repo@' + 'd'.repeat(40),
+        analyzedReference: 'sha:test',
+        modules: ['.'],
+        profiles: [],
+        ecosystem: 'maven',
+      },
+    }),
+  );
+  await page.goto('/');
+  await page.getByLabel('URL del repositorio GitHub').fill('https://github.com/demo/repo');
+  await page.getByRole('button', { name: 'Importar proyecto', exact: true }).click();
+  const launch = page.getByRole('button', {
+    name: 'Registrar análisis',
+    exact: true,
+  });
+  await expect(launch).toBeEnabled();
+  await page.getByRole('checkbox', { name: 'Raíz y reactor completo', exact: true }).uncheck();
+  await expect(launch).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Raíz y reactor completo', exact: true }).check();
+  await expect(launch).toBeEnabled();
+  await page.getByText('Origen y huella', { exact: true }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Archivo ZIP', exact: true }).click();
+  await expect(launch).toHaveCount(0);
 });

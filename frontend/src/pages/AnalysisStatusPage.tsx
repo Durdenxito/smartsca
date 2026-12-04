@@ -2,11 +2,11 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   ArrowUpRight,
   Boxes,
-  Fingerprint,
   ShieldAlert,
   Wrench,
   Download,
   Activity,
+  Fingerprint,
 } from 'lucide-react';
 import {
   request,
@@ -21,7 +21,6 @@ import {
   severityLabels,
   useRemote,
 } from '../components/Workspace';
-import SbomDownload from '../components/SbomDownload';
 import ArtifactDownload from '../components/ArtifactDownload';
 import LoadingSkeleton from '../components/LoadingSkeleton';
 
@@ -102,7 +101,7 @@ export default function AnalysisStatusPage({ id }: { id: string }) {
       icon: Boxes,
       to: href('/components'),
       note:
-        metrics?.ecosystem === 'pypi'
+        metrics?.ecosystem === 'pypi' && metrics.direct == null
           ? 'Requisitos declarados'
           : 'Bibliotecas únicas en la selección',
     },
@@ -226,7 +225,7 @@ export default function AnalysisStatusPage({ id }: { id: string }) {
                 </dl>
               </details>
             )}
-          {metrics.ecosystem === 'pypi' && (
+          {metrics.ecosystem === 'pypi' && metrics.direct == null && (
             <p className="inline-note">
               Python · requirements.txt con versiones exactas. Las relaciones transitivas no se han
               resuelto.
@@ -323,18 +322,13 @@ export default function AnalysisStatusPage({ id }: { id: string }) {
         </>
       )}
       <div className="overview-bottom">
-        <section className="panel">
+        <section className="panel document-panel">
           <div className="panel-heading">
             <h2>
               <Download />
               Documentos
             </h2>
           </div>
-          {status && !pending ? (
-            <SbomDownload id={id} />
-          ) : (
-            <p>El SBOM se podrá consultar cuando termine la ejecución.</p>
-          )}
           <ArtifactDownload
             url={`/api/analyses/${encodeURIComponent(id)}/export`}
             filename={`smartsca-${id}-analysis-v1.json`}

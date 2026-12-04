@@ -15,8 +15,17 @@ import org.springframework.security.web.SecurityFilterChain;
 public class ObservabilityConfiguration {
     @Bean OperationalTelemetry operationalTelemetry(MeterRegistry registry) { return new OperationalTelemetry(registry); }
 
-    @Bean FilterRegistrationBean<IRequestLoggingFilter> requestLogging() {
-        var registration = new FilterRegistrationBean<>(new IRequestLoggingFilter());
+    @Bean com.smartsca.application.port.outbound.IUsageTelemetrySource usageTelemetrySource(jakarta.persistence.EntityManager manager, MeterRegistry meters) {
+        return new com.smartsca.adapter.outbound.persistence.IJpaUsageTelemetrySource(manager, meters);
+    }
+    @Bean com.smartsca.application.port.inbound.IGetUsageTelemetryUseCase usageTelemetry(
+            com.smartsca.application.port.outbound.IAccountRepository accounts,
+            com.smartsca.application.port.outbound.ICurrentUser user,
+            com.smartsca.application.port.outbound.IUsageTelemetrySource source) {
+        return new com.smartsca.application.service.ServicioUsageTelemetry(accounts, user, source);
+    }
+    @Bean FilterRegistrationBean<IRequestLoggingFilter> requestLogging(MeterRegistry meters) {
+        var registration = new FilterRegistrationBean<>(new IRequestLoggingFilter(meters));
         registration.addUrlPatterns("/api/*");
         registration.setOrder(-110);
         return registration;

@@ -101,6 +101,18 @@ def main():
                                                     ROOT, env, logs / 'analysis-image.log', 600)
                 if run['analysisImageBuild']['exitCode']:
                     raise RuntimeError('Could not build isolated Maven runtime.')
+            python_image = subprocess.run(['docker', 'image', 'inspect', 'smartsca-python:3.12-pip26.3'], capture_output=True)
+            if python_image.returncode:
+                run['pythonImageBuild'] = execute(['docker', 'build', '-t', 'smartsca-python:3.12-pip26.3', 'infra/python'],
+                                                 ROOT, env, logs / 'python-image.log', 600)
+                if run['pythonImageBuild']['exitCode']:
+                    raise RuntimeError('Could not build isolated Python runtime.')
+            run['pythonMetadataTests'] = execute(['docker', 'run', '--rm', '--read-only', '--network=none',
+                '--cap-drop=ALL', '--security-opt=no-new-privileges', '--entrypoint=python',
+                '--mount', 'type=bind,source=' + str(ROOT / 'infra/python') + ',target=/tests,readonly',
+                'smartsca-python:3.12-pip26.3', '-B', '/tests/test_resolve.py'], ROOT, env, logs / 'python-metadata.log', 60)
+            if run['pythonMetadataTests']['exitCode']:
+                raise RuntimeError('Python metadata graph tests failed.')
         for level in requested:
             print('Running ' + level + '…', flush=True)
             env['SMARTSCA_IMPORTS'] = str(Path(temporary.name) / level)

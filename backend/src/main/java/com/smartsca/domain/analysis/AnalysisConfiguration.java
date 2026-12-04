@@ -6,6 +6,8 @@ import java.util.Set;
 public record AnalysisConfiguration(Set<String> modules, Set<String> profiles, Set<String> scopes,
                                     String environmentId, String declaredDeployment) {
     public static final Set<String> SUPPORTED_SCOPES = Set.of("compile", "runtime", "test", "provided");
+    public static final String PYTHON_WHEELS = "python-pip-3.12-v1";
+    public boolean resolvesPythonDependencies() { return PYTHON_WHEELS.equals(environmentId); }
 
     public AnalysisConfiguration {
         modules = checked(modules, false);

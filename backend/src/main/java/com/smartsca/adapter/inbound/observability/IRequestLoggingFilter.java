@@ -12,6 +12,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Server-generated correlation; request bodies, URLs, cookies and headers are never logged. */
 public final class IRequestLoggingFilter extends OncePerRequestFilter {
+    private final io.micrometer.core.instrument.MeterRegistry meters;
+    public IRequestLoggingFilter(io.micrometer.core.instrument.MeterRegistry meters) { this.meters = meters; }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String requestId = UUID.randomUUID().toString();
@@ -21,6 +23,11 @@ public final class IRequestLoggingFilter extends OncePerRequestFilter {
             boolean completed = false;
             try { chain.doFilter(request, response); completed = true; }
             finally {
+                String outcome = "success";
+                if (!completed || response.getStatus() >= 500) outcome = "server_error";
+                else if (response.getStatus() >= 400) outcome = "client_error";
+                meters.timer("smartsca.api.requests", "outcome", outcome)
+                    .record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS);
                 LoggerFactory.getLogger(IRequestLoggingFilter.class).info(
                     "event=http_request method={} outcome={} status={} duration_ms={}",
                     request.getMethod(), completed ? "completed" : "unhandled",

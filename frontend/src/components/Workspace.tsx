@@ -202,9 +202,11 @@ export function ContextFilters() {
         <a href={href(path, { module: null, scope: null, offset: null })}>Quitar contexto</a>
       )}
       <span className="context-caption">
-        {metrics.ecosystem === 'pypi'
+        {metrics.ecosystem === 'pypi' && metrics.direct == null
           ? 'Python · requisitos declarados'
-          : 'Java · resolución Maven'}
+          : metrics.ecosystem === 'pypi'
+            ? 'Python · resolución pip'
+            : 'Java · resolución Maven'}
       </span>
     </div>
   );
@@ -294,6 +296,12 @@ export default function Workspace({
               <Activity />
               Ejecuciones
             </a>
+            {account.role === 'TECHNICAL' && (
+              <a href="#telemetry" aria-current={!id && path === 'telemetry' ? 'page' : undefined}>
+                <Activity />
+                Telemetría
+              </a>
+            )}
           </nav>
           <a className="primary new-analysis-link" href="#">
             <Plus />
@@ -320,7 +328,13 @@ export default function Workspace({
               <ChevronRight />
               <span>
                 {result.data?.projectName ??
-                  (id ? 'Análisis' : path === 'history' ? 'Ejecuciones' : 'Nuevo análisis')}
+                  (id
+                    ? 'Análisis'
+                    : path === 'history'
+                      ? 'Ejecuciones'
+                      : path === 'telemetry'
+                        ? 'Telemetría'
+                        : 'Nuevo análisis')}
               </span>
             </span>
             {id && <SnapshotPicker />}

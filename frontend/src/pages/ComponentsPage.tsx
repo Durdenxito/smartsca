@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Search, Boxes, Network } from 'lucide-react';
+import { Fingerprint, Search, Boxes, Network } from 'lucide-react';
 import type { DependencyItem, SavedPage } from '../api/client';
 import { useWorkspace, ContextFilters, DataState, useRemote } from '../components/Workspace';
 
@@ -13,7 +13,10 @@ export default function ComponentsPage({ id }: { id: string }) {
   );
   const [search, setSearch] = useState(params.get('search') ?? '');
   function filter(name: string, value: string) {
-    window.location.hash = href('/components', { [name]: value || null, offset: null });
+    window.location.hash = href('/components', {
+      [name]: value || null,
+      offset: null,
+    });
   }
   return (
     <section aria-labelledby="components-title">
@@ -44,7 +47,7 @@ export default function ComponentsPage({ id }: { id: string }) {
             />
             <button>Buscar</button>
           </form>
-          {metrics?.ecosystem !== 'pypi' && (
+          {(metrics?.ecosystem !== 'pypi' || metrics.direct != null) && (
             <select
               aria-label="Relación de dependencia"
               value={params.get('direct') ?? ''}
@@ -113,7 +116,8 @@ export default function ComponentsPage({ id }: { id: string }) {
                   </div>
                   <div className="dependency-context">
                     <span className="small-tag">
-                      {item.component.ecosystem === 'pypi'
+                      {item.component.ecosystem === 'pypi' &&
+                      item.component.metadata.inventoryMethod !== 'python-pip-3.12-v1'
                         ? 'Declarada'
                         : item.contexts.some((c) => c.direct)
                           ? 'Directa'
@@ -132,16 +136,24 @@ export default function ComponentsPage({ id }: { id: string }) {
                     </details>
                   </div>
                   <div className="row-actions">
-                    <a href={href('/graph', { component: item.component.purl })}>
-                      <Network />
-                      Grafo
-                    </a>
                     {item.affected === true && (
-                      <a href={href('/findings', { component: item.component.purl })}>
+                      <a
+                        className="row-action row-action-primary"
+                        href={href('/findings', {
+                          component: item.component.purl,
+                        })}
+                      >
+                        <Fingerprint aria-hidden="true" />
                         Hallazgos
-                        <ArrowUpRight />
                       </a>
                     )}
+                    <a
+                      className="row-action row-action-secondary"
+                      href={href('/graph', { component: item.component.purl })}
+                    >
+                      <Network aria-hidden="true" />
+                      Grafo
+                    </a>
                     {item.affected === null && <span>Sin instantánea de hallazgos</span>}
                   </div>
                 </li>
@@ -151,7 +163,6 @@ export default function ComponentsPage({ id }: { id: string }) {
               <div className="empty-state">
                 <Boxes />
                 <h2>Sin dependencias en esta selección</h2>
-                <p>Ajusta los filtros para explorar otro contexto.</p>
               </div>
             )}
             <nav className="pagination" aria-label="Páginas del inventario">

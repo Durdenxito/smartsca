@@ -64,6 +64,7 @@ public class SecurityConfiguration {
         http.authorizeHttpRequests(auth -> auth
             .requestMatchers("/api/auth/csrf", "/api/auth/me", "/api/auth/register", "/api/auth/login").permitAll()
             // Google pendiente: .requestMatchers("/api/oauth2/**", "/api/login/oauth2/**").permitAll()
+            .requestMatchers("/api/telemetry", "/api/telemetry/**").hasRole("TECHNICAL")
             .requestMatchers("/api/**").authenticated()
             .anyRequest().denyAll())
             .requestCache(cache -> cache.disable())

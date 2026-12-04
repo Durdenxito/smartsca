@@ -30,6 +30,10 @@ public final class ServicioAnalysisMetrics implements IGetAnalysisMetricsUseCase
         return score==null?"unknown":score>=9?"critical":score>=7?"high":score>=4?"moderate":score>0?"low":"none";
     }
     private static Set<String> modules(Input input) { return input.graph()==null?input.modules():input.graph().rootsByModule().keySet(); }
+    private static boolean declaredPython(Input input) {
+        return "pypi".equals(input.ecosystem()) && (input.graph()==null || input.graph().rootsByModule().values().stream()
+            .map(input.graph().components()::get).noneMatch(c -> "python-pip-3.12-v1".equals(c.metadata().get("inventoryMethod"))));
+    }
     private static Map<String,List<DependencyGraph.Occurrence>> selected(Input input,String module,String scope) {
         if(module!=null && !modules(input).contains(module))throw new IllegalArgumentException("Módulo fuera de la selección guardada.");
         if(scope!=null && !input.scopes().contains(scope))throw new IllegalArgumentException("Scope fuera de la selección guardada.");
@@ -123,8 +127,8 @@ public final class ServicioAnalysisMetrics implements IGetAnalysisMetricsUseCase
             Set.copyOf(modules(input)),input.scopes(),graph?selected.size():null,snapshot?items.size():null,
             snapshot?(int)items.stream().map(i->i.component().purl()).distinct().count():null,
             snapshot?(int)items.stream().filter(i->!i.fixedVersions().isEmpty()).count():null,
-            graph && !"pypi".equals(input.ecosystem())?direct:null,
-            graph && !"pypi".equals(input.ecosystem())?selected.size()-direct:null,snapshot?bins:null,List.copyOf(signals),coverage,epssThreshold);
+            graph && !declaredPython(input)?direct:null,
+            graph && !declaredPython(input)?selected.size()-direct:null,snapshot?bins:null,List.copyOf(signals),coverage,epssThreshold);
     }
     @Override public FindingPage findings(UUID id,String module,String scope,String severity,String cve,String component,String search,Boolean fixed,Boolean kev,Double epssMin,int offset) {
         threshold(epssMin);
@@ -149,7 +153,7 @@ public final class ServicioAnalysisMetrics implements IGetAnalysisMetricsUseCase
         if(offset<0 || offset>1000000 || (search!=null && search.length()>256))throw new IllegalArgumentException("Filtro fuera de límite.");
         var input=input(id);var selected=selected(input,module,scope);
         if(input.graph()==null)throw new IllegalArgumentException("El inventario todavía no está disponible.");
-        if(direct!=null && "pypi".equals(input.ecosystem()))throw new IllegalArgumentException("Python contiene requisitos declarados, sin resolución transitiva.");
+        if(direct!=null && declaredPython(input))throw new IllegalArgumentException("Esta ejecución Python contiene requisitos declarados, sin resolución transitiva.");
         var found=new HashSet<String>();items(input,selected).forEach(i -> found.add(i.component().purl()));
         var all=selected.entrySet().stream().map(e -> new DependencyItem(input.graph().components().get(e.getKey()),e.getValue(),
                 input.vulnerabilities()==null?null:found.contains(e.getKey())))

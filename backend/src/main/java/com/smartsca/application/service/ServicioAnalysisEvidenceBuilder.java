@@ -21,7 +21,9 @@ public final class ServicioAnalysisEvidenceBuilder {
         var observations = List.of(new AnalysisEvidence.Fact("inventory", "INVENTORY", "Instantánea de dependencias guardada", preparedAt, null,
             selected.size() + " componentes en los scopes seleccionados; " + originals.size() + " hallazgos identificados. El inventario no prueba ausencia de vulnerabilidades."));
         var limits = new ArrayList<String>();
-        if (analysis.project().ecosystem().equals("pypi")) limits.add("Python: versiones declaradas en requirements.txt, sin resolver transitivas ni verificar instalación/compatibilidad.");
+        if (analysis.project().ecosystem().equals("pypi")) limits.add(analysis.configuration().resolvesPythonDependencies()
+            ? "Python: resolución directa y transitiva de wheels para Python 3.12/Linux; no verifica instalación, ejecución ni compatibilidad funcional del proyecto."
+            : "Python: versiones declaradas en requirements.txt, sin resolver transitivas ni verificar instalación/compatibilidad.");
         limits.add("Alcanzabilidad y exposición real no analizadas; compatibilidad de las actualizaciones no validada.");
         long errors = snapshot.componentQueries().values().stream().filter(value -> value.status() != EvidenceStatus.DISPONIBLE).count();
         if (errors > 0) limits.add("No se obtuvieron respuestas OSV utilizables para " + errors + " consultas; los hallazgos identificados no representan necesariamente todas las vulnerabilidades.");
