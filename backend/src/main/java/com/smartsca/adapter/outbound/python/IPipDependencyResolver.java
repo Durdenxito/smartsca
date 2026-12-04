@@ -31,13 +31,20 @@ public final class IPipDependencyResolver implements IDependencyResolver {
         Path temporary = null;
         try {
             temporary = com.smartsca.adapter.outbound.PrivateWorkspace.create();
-            source.snapshot(project, configuration, temporary);
-            var pins = PinnedRequirements.parse(Files.readAllBytes(temporary.resolve(PinnedRequirements.FILE_NAME)));
+            Path input = Files.createDirectory(temporary.resolve("input"));
+            source.snapshot(project, configuration, input);
+            Path manifest = input.resolve(PinnedRequirements.FILE_NAME);
+            var pins = PinnedRequirements.parse(Files.readAllBytes(manifest));
+            // The host parent stays owner-only; the mounted child must be readable by the sandbox's different UID.
+            if (Files.getFileStore(input).supportsFileAttributeView("posix")) {
+                Files.setPosixFilePermissions(input, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+                Files.setPosixFilePermissions(manifest, java.nio.file.attribute.PosixFilePermissions.fromString("r--r--r--"));
+            }
             command(List.of(DOCKER, "run", "--detach", "--name", name, "--read-only", "--user", "1000:1000",
                 "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--cpus", "1", "--memory", "512m",
                 "--memory-swap", "512m", "--pids-limit", "64", "--log-driver", "local", LOG_OPTION, "max-size=1m",
                 LOG_OPTION, "max-file=1", LOG_OPTION, "compress=false", "--tmpfs", "/tmp:rw,noexec,nosuid,size=192m,uid=1000,gid=1000",
-                "--label", "com.smartsca.analysis=true", "--mount", "type=bind,source=" + temporary + ",target=/input,readonly", IMAGE), 30);
+                "--label", "com.smartsca.analysis=true", "--mount", "type=bind,source=" + input + ",target=/input,readonly", IMAGE), 30);
             waitForResult(name);
             return parse(command(List.of(DOCKER, "exec", name, "cat", "/tmp/graph.json"), 15), project, pins);
         } catch (InterruptedException error) {
