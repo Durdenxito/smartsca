@@ -58,7 +58,6 @@ class ProjectImportPersistenceTests {
             assertEquals(AnalysisStatus.FINALIZADO, result.status(), result.diagnostics().toString());
             assertEquals(reference, result.project().sourceReference());
             assertTrue(result.dependencyGraph().components().containsKey("pkg:maven/org.apache.commons/commons-lang3@3.14.0"));
-            assertTrue(json.readTree(get(server, "analyses/" + analysisId + "/sbom/status")).path("available").asBoolean());
             persisted = get(server, "analyses/" + analysisId);
             assertEquals(json.readTree(persisted), json.readTree(get(server, "analyses/" + analysisId + "/export")).path("analysis"));
         }

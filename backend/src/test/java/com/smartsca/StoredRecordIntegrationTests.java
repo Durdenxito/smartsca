@@ -239,6 +239,8 @@ class StoredRecordIntegrationTests {
     }
 
     @Test void concurrentClaimsStayUniqueAndActiveRowsAreNotBackfilled() throws Exception {
+        // Other integration classes share this disposable database and may leave queued fixtures.
+        while(repository.claimNextPending().isPresent())repository.failInterrupted();
         Set<UUID> ids=new HashSet<>();
         for(int i=0;i<4;i++) {
             var sample=sample(UUID.randomUUID(),"claim"+i,false);
